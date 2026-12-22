@@ -61,12 +61,18 @@ export function normaliseSave(raw){
     owned,selected:owned.includes(input.selected)?input.selected:STARTER_ID,
     tuning:Object.fromEntries(owned.filter(id=>input.tuning?.[id]).map(id=>[id,cleanTune(input.tuning[id])])),
     championship:{wins:cleanRaceWins(input.championship?.wins)},
-    economy:cleanEconomy(input.economy)};
+    economy:cleanEconomy(input.economy),tournament:cleanTournament(input.tournament)};
 }
 function cleanEconomy(raw){
  const input=raw&&typeof raw==='object'?raw:{};
  return {streak:Number.isSafeInteger(input.streak)&&input.streak>0?Math.min(input.streak,999):0,
    lastDailyBonus:typeof input.lastDailyBonus==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.lastDailyBonus)?input.lastDailyBonus:null};
+}
+function cleanTournament(raw){
+ const input=raw&&typeof raw==='object'?raw:{};
+ const active=input.active&&CLASSES.some(c=>c.id===input.active.classId)&&[0,1,2].includes(input.active.round)
+   ?{classId:input.active.classId,round:input.active.round,playerId:typeof input.active.playerId==='string'?input.active.playerId:STARTER_ID}:null;
+ return {titles:Number.isSafeInteger(input.titles)&&input.titles>0?Math.min(input.titles,999):0,active};
 }
 function cleanRaceWins(raw){
  const supplied=new Set(Array.isArray(raw)?raw:[]),wins=[];
@@ -96,9 +102,10 @@ export function racePrize(opponentId){
 export const DAILY_BONUS=2500;
 // Win streaks pay +10% per consecutive win, capped at +50%.
 export const streakBonusRate=streak=>Math.min(0.5,Math.max(0,Math.floor(Number(streak)||0))*0.1);
-export function raceReward({win=false,perfect=0,launch='',opponentId,foul=false}){
-  if(foul)return 0; // a red-light foul pays nothing
-  const base=racePrize(opponentId);
+export function raceReward({win=false,perfect=0,launch='',opponentId,foul=false,prizeMultiplier=1}){
+  if(foul)return 0; // a red-light foul pays nothing, even in a final
+  const multiplier=Number.isFinite(prizeMultiplier)?Math.max(1,Math.min(10,prizeMultiplier)):1;
+  const base=Math.floor(racePrize(opponentId)*multiplier);
   if(!win)return Math.floor(base*.25);
   return base+Math.min(5,Math.max(0,Math.floor(Number(perfect)||0)))*100+(launch==='PERFECT'?300:0);
 }

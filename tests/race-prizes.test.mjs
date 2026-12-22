@@ -26,5 +26,5 @@ test('old or unknown race identifiers safely use the starter prize',()=>{
  assert.equal(racePrize(),1500);assert.equal(racePrize('missing'),1500);assert.equal(raceReward({win:false}),375);
 });
 test('reward uses the completed race opponent rather than current menu selection',()=>{
- const source=readFileSync(new URL('../public/dealership.js',import.meta.url),'utf8');assert.ok(source.includes('awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId})'));
+ const source=readFileSync(new URL('../public/dealership.js',import.meta.url),'utf8');assert.ok(source.includes('awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId,prizeMultiplier:attempt?.prizeMultiplier||1})'));
 });

@@ -12,6 +12,16 @@ local records. Also included: Badge Breaker and Flappy King.
   the next class. Rivals have builds (engine/wheels/turbo/nitro) and a
   nominal target time, but every race varies — reaction jitter, pace
   swings, the odd bogged launch or sloppy shift — so no two runs match.
+- **Burnout:** before the tree, hold the throttle in neutral to heat your
+  tyres into the gauge's green zone (58-86°). Cold tyres wheelspin,
+  overheated tyres bog down — feather the throttle to hold temperature,
+  then stage at 3,000-4,000 RPM. Tyre state is on the timeslip.
+- **Tournament:** 8-car knockout for your car's class — quarter-final,
+  semi-final, final against the class champion. Prizes multiply
+  x1.5 / x2.5 / x5; a loss or a red-light foul eliminates you. Progress
+  and titles are saved between rounds.
+- **Rivals:** all 25 opponents have names and taunts. Beat a class
+  champion and they demand a double-money rematch.
 - **The tree:** amber, then green after an unpredictable hold. Engaging
   first gear before green is a red-light foul: race over, no prize.
   Reaction time matters and is shown on the post-race timeslip, along with

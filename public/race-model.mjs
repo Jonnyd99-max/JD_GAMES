@@ -83,3 +83,47 @@ export function marginSummary({ win, playerTime, cpuTime, foul }) {
   const gap = Math.abs(cpuTime - playerTime);
   return `${win ? 'WON' : 'LOST'} BY ${gap.toFixed(2)} S`;
 }
+
+// --- Burnout / tyre temperature -------------------------------------------
+// Before staging, holding the throttle in neutral spins the tyres up to
+// temperature. Cold tyres wheelspin off the line; overheated tyres bog.
+// The sweet spot has to be held, not just reached: feather the throttle.
+export const TYRE_START = 25;          // degrees, cold in the lanes
+export const TYRE_OPTIMAL = [58, 86];  // grip window
+export function tickTyre(temp, dt, { throttle = false, rpm = 900 } = {}) {
+  const t = Number.isFinite(temp) ? temp : TYRE_START;
+  const step = Math.max(0, Math.min(0.1, Number(dt) || 0));
+  // Heating needs real revs; idling or gentle blips barely warm the rubber.
+  const heat = throttle && rpm > 2600 ? 30 * Math.min(1, (rpm - 2600) / 2400) + 6 : 0;
+  const cool = heat ? 0 : 7;
+  return Math.max(15, Math.min(115, t + (heat - cool) * step));
+}
+export function tyreRating(temp) {
+  if (!Number.isFinite(temp)) return 'COLD';
+  if (temp < 42) return 'COLD';
+  if (temp < TYRE_OPTIMAL[0]) return 'WARMING';
+  if (temp <= TYRE_OPTIMAL[1]) return 'OPTIMAL';
+  if (temp <= 98) return 'HOT';
+  return 'OVERHEATED';
+}
+// Grip multiplier for the first moments off the line.
+export function tyreGrip(temp) {
+  switch (tyreRating(temp)) {
+    case 'OPTIMAL': return 1.12;
+    case 'WARMING': return 0.92;
+    case 'HOT': return 0.88;
+    case 'OVERHEATED': return 0.68;   // bogs down, rubber gone greasy
+    default: return 0.62;             // cold: wheelspin
+  }
+}
+// Launch verdict combining staged revs and tyre temperature. Temperature
+// can ruin a perfect-rev launch, and perfect tyres can't save bad revs.
+export function launchVerdict(stagedRpm, tyreTemp) {
+  const rating = tyreRating(tyreTemp);
+  if (rating === 'OVERHEATED') return 'BOGGED';
+  if (rating === 'COLD' && stagedRpm >= 3000) return 'WHEELSPIN';
+  if (stagedRpm > 4800) return 'WHEELSPIN';
+  if (stagedRpm >= 3000 && stagedRpm <= 4000) return rating === 'OPTIMAL' ? 'PERFECT' : 'GOOD';
+  if (stagedRpm >= 2200) return 'GOOD';
+  return 'SLOW';
+}
