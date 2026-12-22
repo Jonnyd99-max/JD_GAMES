@@ -39,7 +39,7 @@ export function createSoundEngine(Context){
   if(!active){stopNitro();return}if(nitro||!usable())return;
   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
   source.buffer=noise;source.loop=true;filter.type='bandpass';filter.frequency.value=2200;filter.Q.value=.5;
-  gain.gain.value=0;gain.gain.setTargetAtTime(.14,ctx.currentTime,.025);
+  gain.gain.value=0;gain.gain.setTargetAtTime(.24,ctx.currentTime,.02);filter.frequency.setTargetAtTime(3400,ctx.currentTime,.08);
   source.connect(filter);filter.connect(gain);gain.connect(master);
   source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start();
   nitro={source,filter,gain};
