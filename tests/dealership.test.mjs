@@ -11,7 +11,7 @@ test('five classes each contain five unique cars',()=>{
   for(const cls of CLASSES)assert.equal(CARS.filter(c=>c.classId===cls.id).length,5);
 });
 test('existing car starts owned and selected with initial credits',()=>{
-  assert.deepEqual(normaliseSave(),{version:1,credits:STARTING_CREDITS,owned:[STARTER_ID],selected:STARTER_ID,tuning:{},championship:{wins:[]}});
+  assert.deepEqual(normaliseSave(),{version:1,credits:STARTING_CREDITS,owned:[STARTER_ID],selected:STARTER_ID,tuning:{},championship:{wins:[]},economy:{streak:0,lastDailyBonus:null}});
 });
 test('invalid saves are normalised without trusting unknown ownership',()=>{
   const save=normaliseSave({credits:-10,owned:['missing','roadster-0','roadster-0'],selected:'super-4'});
@@ -65,7 +65,7 @@ test('completed losses pay a quarter prize; wins retain clean-driving bonuses',(
   assert.equal(raceReward({win:false,perfect:4,launch:'PERFECT'}),375);
   assert.equal(raceReward({win:true}),1500);
   assert.equal(raceReward({win:true,perfect:3,launch:'PERFECT'}),2100);
-  assert.equal(awardRace(normaliseSave(),{win:true}).save.credits,11500);
+  assert.equal(awardRace(normaliseSave(),{win:true},new Date('2026-12-22T10:00:00Z')).save.credits,STARTING_CREDITS+1500+2500);
 });
 test('saved purchases and selected car survive JSON round trip',()=>{
   const save=purchaseCar(normaliseSave(),'starter-3').save;

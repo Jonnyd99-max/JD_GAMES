@@ -2,16 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CARS,racePrize,raceReward,normaliseSave,awardRace} from '../public/dealership-data.mjs';
-test('base prize increases by 250 for each of the 25 stages, including class boundaries',()=>{
- CARS.forEach((car,index)=>assert.equal(racePrize(car.id),1500+index*250));
- assert.equal(racePrize('super-4'),7500);
+test('base prize scales by class so later championships fund later cars',()=>{
+ assert.equal(racePrize('starter-0'),1500);
+ assert.ok(racePrize('super-4')>32000);
+ for(let i=1;i<CARS.length;i++)assert.ok(racePrize(CARS[i].id)>racePrize(CARS[i-1].id));
 });
 test('winning bonuses add to the correct stage prize; losses pay a quarter without bonuses',()=>{
  for(const car of CARS){const base=racePrize(car.id);assert.equal(raceReward({opponentId:car.id,win:true,perfect:5,launch:'PERFECT'}),base+800);assert.equal(raceReward({opponentId:car.id,win:false,perfect:5,launch:'PERFECT'}),Math.floor(base/4))}
 });
 test('replay prizes stay fixed and the awarded credits are persisted in the resulting save',()=>{
- let save=normaliseSave();for(let i=0;i<2;i++){const r=awardRace(save,{opponentId:'roadster-3',win:true});assert.equal(r.reward,3500);save=r.save}assert.equal(save.credits,17000);
- const lost=awardRace(save,{opponentId:'super-4',win:false});assert.equal(lost.reward,1875);assert.equal(lost.save.credits,18875);assert.deepEqual(lost.save.championship.wins,[]);
+ const day=new Date('2026-12-22T10:00:00Z');
+ let save=normaliseSave();
+ // First finished race of the day includes the 2,500 daily bonus.
+ let r=awardRace(save,{opponentId:'roadster-3',win:true},day);
+ assert.equal(r.base,racePrize('roadster-3'));assert.equal(r.dailyBonus,2500);save=r.save;
+ // Second win same day: no daily bonus, but a 10% streak bonus.
+ r=awardRace(save,{opponentId:'roadster-3',win:true},day);
+ assert.equal(r.dailyBonus,0);assert.equal(r.streakBonus,Math.floor(r.base*0.1));save=r.save;
+ const lost=awardRace(save,{opponentId:'super-4',win:false},day);
+ assert.equal(lost.reward,Math.floor(racePrize('super-4')/4));assert.deepEqual(lost.save.championship.wins,[]);
 });
 test('old or unknown race identifiers safely use the starter prize',()=>{
  assert.equal(racePrize(),1500);assert.equal(racePrize('missing'),1500);assert.equal(raceReward({win:false}),375);

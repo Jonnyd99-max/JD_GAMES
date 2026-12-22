@@ -1,6 +1,6 @@
 // Loaded alongside the existing game; leaves the static entry point and saved race stats intact.
 const assetUrl=name=>{const url=new URL(name,import.meta.url);url.search=new URL(import.meta.url).search;return url.href};
-const {CLASSES,CARS,STARTER_ID,SAVE_KEY,getCar,credits,normaliseSave,purchaseCar,selectCar,sellCar,resaleValue,awardRace,carArt}=await import(assetUrl('dealership-data.mjs'));
+const {CLASSES,CARS,STARTER_ID,SAVE_KEY,getCar,credits,normaliseSave,purchaseCar,selectCar,sellCar,resaleValue,awardRace,exportSave,importSave,carArt}=await import(assetUrl('dealership-data.mjs'));
 const {tunedCar}=await import(assetUrl('tuning-data.mjs'));
 const {customizeCars}=await import(assetUrl('car-customizer.mjs'));
 const {createTuneShop}=await import(assetUrl('tune-shop.js'));
@@ -79,7 +79,7 @@ function render(message=''){
     if(mode==='garage'&&car.id!==STARTER_ID)action('SELL CAR · '+credits(resaleValue(car))+' CR','sell',!!storageError,true);
   }else action(garageSave.credits>=car.price?'BUY & SELECT →':'NEED '+credits(car.price-garageSave.credits)+' MORE CR','buy',garageSave.credits<car.price||!!storageError);
   if(mode==='garage')action('VISIT DEALERSHIP →','dealership',false,true);
-  el('dealer-purchase-note').textContent=mode==='garage'?'Resale is 60% of the original price. Selling your selected car returns you to the JD-R S1.':'Win prizes rise from 1,500 to 7,500 CR through the championships, plus clean-driving bonuses. Buying a car selects it for your next race.';
+  el('dealer-purchase-note').textContent=mode==='garage'?'Resale is 60% of the original price. Selling your selected car returns you to the JD-R S1.':'Win prizes scale by class, from 1,500 CR in Starter to over 32,000 CR in Supercar, plus clean-driving, win-streak and daily bonuses. Buying a car selects it for your next race.';
   el('dealer-stock-title').textContent=mode==='garage'?'YOUR OWNED CARS':'CHOOSE YOUR '+category.name.toUpperCase();
   const stock=mode==='garage'?CARS.filter(c=>owned(c.id)):CARS.filter(c=>c.classId===activeClass);
   el('dealer-stock-count').textContent=stock.length+' CARS';
@@ -127,18 +127,56 @@ panel.addEventListener('click',e=>{
 });
 dealerButton.onclick=()=>open('dealership');garageButton.onclick=()=>open('garage');
 const rewardNotice=document.createElement('p');rewardNotice.className='garage-reward';rewardNotice.setAttribute('role','status');document.querySelector('#results .result .stats').after(rewardNotice);
-document.addEventListener('jd:race-start',()=>{freshSave();applyCar();rewardNotice.textContent=''});
+const timeslip=document.createElement('div');timeslip.className='timeslip';timeslip.setAttribute('aria-label','Race timeslip');rewardNotice.after(timeslip);
+const slipStyle=document.createElement('style');slipStyle.textContent='.timeslip{max-width:520px;margin:14px auto;text-align:left;background:#f5f0e8;color:#161a1e;font-family:monospace;padding:16px 20px;box-shadow:0 8px 24px #0008}.timeslip h3{margin:0 0 10px;letter-spacing:2px;font-size:13px}.timeslip table{width:100%;border-collapse:collapse}.timeslip td{padding:4px 0;border-bottom:1px dashed #999}.timeslip td:last-child{text-align:right;font-weight:bold}.timeslip:empty{display:none}';document.head.appendChild(slipStyle);
+const fmtS=v=>Number.isFinite(v)?v.toFixed(2)+' S':'—';
+function renderTimeslip(d){
+  const reaction=d.foul?'RED LIGHT':Number.isFinite(d.reaction)?d.reaction.toFixed(3)+' S':'—';
+  const shifts=(d.shifts||[]).map(s=>`${s.gear}:${s.quality}`).join(' · ')||'—';
+  const margin=d.foul?'FOUL START':Number.isFinite(d.cpuTime)&&Number.isFinite(d.playerTime)?`${d.win?'WON':'LOST'} BY ${Math.abs(d.cpuTime-d.playerTime).toFixed(2)} S`:'—';
+  timeslip.innerHTML=`<h3>JD STREET SERIES — TIMESLIP</h3><table>
+   <tr><td>REACTION</td><td>${reaction}</td></tr>
+   <tr><td>60 FT</td><td>${fmtS(d.splits?.sixty)}</td></tr>
+   <tr><td>⅛ MILE</td><td>${fmtS(d.splits?.eighth)}</td></tr>
+   <tr><td>¼ MILE</td><td>${fmtS(d.playerTime)}</td></tr>
+   <tr><td>TRAP SPEED</td><td>${d.trapSpeed?d.trapSpeed+' MPH':'—'}</td></tr>
+   <tr><td>LAUNCH</td><td>${d.launch||'—'}</td></tr>
+   <tr><td>SHIFTS</td><td>${shifts}</td></tr>
+   <tr><td>MARGIN</td><td>${margin}</td></tr></table>`;
+}
+document.addEventListener('jd:race-start',()=>{freshSave();applyCar();rewardNotice.textContent='';timeslip.innerHTML=''});
 document.addEventListener('jd:race-finished',e=>{
   const attempt=championship?.takeAttempt();
   if(!freshSave()){rewardNotice.textContent=storageError;return}
   const result=awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId});
   const progress=attempt?recordChampionshipWin(result.save,{...attempt,win:e.detail.win}):{save:result.save,newWin:false,licence:null};
   const saved=persist(progress.save);
-  rewardNotice.textContent=saved?`+${credits(result.reward)} CR ${e.detail.win?'WON':'FINISH REWARD (25%)'} · BALANCE ${credits(garageSave.credits)} CR`:storageError;
+  renderTimeslip(e.detail);
+  const extras=[result.streakBonus?`STREAK +${credits(result.streakBonus)}`:'',result.dailyBonus?`DAILY BONUS +${credits(result.dailyBonus)}`:''].filter(Boolean).join(' · ');
+  rewardNotice.textContent=saved?`+${credits(result.reward)} CR ${e.detail.foul?'FOUL — NO PRIZE':e.detail.win?'WON':'FINISH REWARD (25%)'}${extras?' · '+extras:''} · BALANCE ${credits(garageSave.credits)} CR`:storageError;
   if(saved)championship?.showResult(progress);
 });
 // Preserve normal race key handling; showroom keys must not shift gears in the background.
 window.addEventListener('keydown',e=>{if(panel.classList.contains('hide'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','KeyW'].includes(e.code))e.stopImmediatePropagation()},true);
+const saveTools=document.createElement('div');saveTools.className='save-tools';
+saveTools.innerHTML='<button type="button" data-save-export>EXPORT SAVE CODE</button><button type="button" data-save-import>IMPORT SAVE CODE</button>';
+panel.querySelector('.dealer-footnote').before(saveTools);
+saveTools.addEventListener('click',async e=>{
+  if(e.target.hasAttribute('data-save-export')){
+    if(!freshSave()){render();return}
+    const code=exportSave(garageSave);
+    try{await navigator.clipboard.writeText(code);announce('Save code copied — keep it somewhere safe.')}
+    catch{prompt('Copy your save code:',code)}
+  }
+  if(e.target.hasAttribute('data-save-import')){
+    const code=prompt('Paste a save code. This replaces your current garage:');
+    if(!code)return;
+    const result=importSave(code);
+    if(!result.ok){announce(result.error);return}
+    if(persist(result.save)){garageId=garageSave.selected;render('Save imported. Welcome back.')}
+    else render();
+  }
+});
 createTuneShop({getSave:()=>garageSave,getError:()=>storageError,freshSave,persist});
 championship=createChampionship({getSave:()=>garageSave,getError:()=>storageError,freshSave,persist});
 createHowToPlay();

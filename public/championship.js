@@ -1,6 +1,6 @@
 const assetUrl=name=>{const url=new URL(name,import.meta.url);url.search=new URL(import.meta.url).search;return url.href};
 const {CLASSES,getCar,carArt,selectCar,racePrize,credits}=await import(assetUrl('./dealership-data.mjs'));
-const {championshipStatus,canEnterRace,opponentProfile,advanceRace}=await import(assetUrl('./championship-data.mjs'));
+const {championshipStatus,canEnterRace,opponentProfile,advanceRace,rivalVariance}=await import(assetUrl('./championship-data.mjs'));
 import {customizeCars} from './car-customizer.mjs';
 export function createChampionship(api){
  const css=document.createElement('link');css.rel='stylesheet';css.href=assetUrl('./championship.css');document.head.append(css);
@@ -18,7 +18,7 @@ export function createChampionship(api){
   const player=panel.querySelector('.champ-player');if(player)customizeCars(player,save);
  }
  function open(classId=null){api.freshSave();attempt=null;activeClass=classId;window.show('championship');render();window.scrollTo(0,0)}
- function launch(id){if(!api.freshSave()){render();return}const entry=canEnterRace(api.getSave(),id);if(!entry.ok){window.show('championship');render(entry.error);return}eventId=id;activeClass=entry.opponent.classId;attempt={opponentId:id,playerId:entry.playerId};notice.textContent='';document.dispatchEvent(new CustomEvent('jd:opponent',{detail:{profile:opponentProfile(id),advance:advanceRace}}));originalStart();document.getElementById('cpuCar').innerHTML=carArt(entry.opponent);document.querySelector('#race .bar b').textContent='VS '+entry.opponent.name.toUpperCase();}
+ function launch(id){if(!api.freshSave()){render();return}const entry=canEnterRace(api.getSave(),id);if(!entry.ok){window.show('championship');render(entry.error);return}eventId=id;activeClass=entry.opponent.classId;attempt={opponentId:id,playerId:entry.playerId};notice.textContent='';document.dispatchEvent(new CustomEvent('jd:opponent',{detail:{profile:rivalVariance(opponentProfile(id)),advance:advanceRace}}));originalStart();document.getElementById('cpuCar').innerHTML=carArt(entry.opponent);document.querySelector('#race .bar b').textContent='VS '+entry.opponent.name.toUpperCase();}
  raceButton.onclick=()=>open();returnButton.onclick=()=>open(activeClass);
  // Existing "race again" controls must retry the same eligible opponent.
  window.startRace=()=>eventId?launch(eventId):open();
