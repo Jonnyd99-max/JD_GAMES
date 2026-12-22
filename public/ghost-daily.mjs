@@ -18,6 +18,11 @@ export function cleanGhost(raw) {
   const time = Number(raw.time);
   if (!Number.isFinite(time) || time < 3 || time > 40) return null;
   if (!Array.isArray(raw.distances) || raw.distances.length < 2) return null;
+  // Samples are on a fixed grid from green (reaction included): a trimmed
+  // or padded array would replay at the wrong speed, so reject it outright
+  // (the rest of the save/career is untouched — see cleanGhosts).
+  const expected = Math.floor(time / GHOST_STEP) + 1;
+  if (raw.distances.length < expected - 1 || raw.distances.length > expected + 1) return null;
   const distances = [];
   let previous = 0;
   for (const value of raw.distances.slice(0, GHOST_MAX_SAMPLES)) {
@@ -143,12 +148,12 @@ export function dailyChallenge(date, classId, carsInClass) {
   const opponentId = cars[Math.floor(random() * cars.length)];
   const condition = DAILY_CONDITIONS[Math.floor(random() * DAILY_CONDITIONS.length)];
   // Rival form seed: feed rivalVariance() a seeded RNG so the rival's
-  // reaction/pace/dip are also identical for everyone that day.
+  // reaction/pace/dip match for the same local date+class. This is a casual local seed, not anti-cheat: the device clock and offline save are editable, so no global fairness is promised.
   const formSeed = hashSeed(`jd-daily-form:${day}:${classId}:${opponentId}`);
   return { date: day, classId, opponentId, condition, formSeed };
 }
 
-// Daily save state: last scored date, consecutive-day streak, best streak.
+// Daily save state: last scored date, consecutive-day attempt streak, best.
 export function cleanDaily(raw) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const streak = Number.isSafeInteger(input.streak) && input.streak > 0 ? Math.min(input.streak, 9999) : 0;

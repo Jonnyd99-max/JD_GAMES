@@ -23,14 +23,18 @@ nothing for that race, earlier credits/titles kept). Entry car locked until
 finish/abandon. Progress
   and titles are saved between rounds.
 - **Daily Challenge:** one deterministic rival + track conditions per day
-  for your selected car's class (seeded by date, identical for everyone,
-  no server). First attempt scores and pays a class-scaled daily bonus
-  (+10% per consecutive-day streak, capped +50%) on top of the normal
+  for your selected car's class (seeded by local date + class, resets at
+  local midnight, no server; casual only — the device clock and offline
+  save are editable, so there is no anti-cheat or global leaderboard).
+  First attempt scores and pays a class-scaled daily bonus
+  (+10% per consecutive-day attempt streak, capped +50%; a foul counts
+  as an attempt but pays no bonus) on top of the normal
   prize; a foul burns the attempt and pays no bonus. Later runs that day
   are practice for the normal prize only.
-- **Ghost racing:** your best finished run per car is recorded (distance
-  sampled every 0.2s) and replayed as a translucent ghost in your lane
-  with a live gap readout. Stored in the save, so export/import carries
+- **Ghost racing:** your best finished run per car (overall PB, any
+  conditions/setup, timed from green including reaction) is recorded
+  (distance sampled every 0.2s) and replayed as a translucent ghost in
+  your lane with a live gap readout; GHOST ON/OFF toggle in the race bar. Stored in the save, so export/import carries
   ghosts to another device. Fouls never set a ghost.
 - **Sound:** generated WebAudio only — engine note climbing with revs,
   tyre squeal in the burnout, shift clunks, nitro hiss, countdown beeps,

@@ -25,28 +25,36 @@ export const COUNTDOWN={ready:{frequency:660,duration:.13},amber:{frequency:660,
 
 // Procedural audio: no downloads, external samples, or autoplay on page load.
 export function createSoundEngine(Context){
- let ctx=null,master=null,engine=null,nitro=null,squeal=null,muted=false,noise=null;
+ let ctx=null,master=null,cueBus=null,ambienceBus=null,engine=null,nitro=null,squeal=null,muted=false,noise=null;
  const effects=new Set();
  const usable=()=>ctx&&ctx.state==='running'&&!muted;
  function unlock(){
   if(!Context)return;
   try{
-   if(!ctx){ctx=new Context();master=ctx.createGain();master.gain.value=muted?0:.65;const compressor=ctx.createDynamicsCompressor();master.connect(compressor);compressor.connect(ctx.destination);
+   if(!ctx){ctx=new Context();master=ctx.createGain();master.gain.value=muted?0:.55;
+    // Headroom: gentle limiting so launch+boost+shift+crowd peaks don't clip.
+    const compressor=ctx.createDynamicsCompressor();
+    if(compressor.threshold)compressor.threshold.value=-18;if(compressor.knee)compressor.knee.value=18;
+    if(compressor.ratio)compressor.ratio.value=12;if(compressor.attack)compressor.attack.value=.003;if(compressor.release)compressor.release.value=.25;
+    master.connect(compressor);compressor.connect(ctx.destination);
+    // Countdown/shift/foul cues sit above engine/squeal/crowd ambience.
+    cueBus=ctx.createGain();cueBus.gain.value=1;cueBus.connect(master);
+    ambienceBus=ctx.createGain();ambienceBus.gain.value=.55;ambienceBus.connect(master);
     noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
    }
    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   }catch{/* Unsupported or blocked audio must never prevent playing. */}
  }
  function track(source,nodes,end){effects.add(source);source.onended=()=>{effects.delete(source);for(const node of [source,...nodes])node.disconnect()};source.stop(end)}
- function tone(frequency,duration,type='sine',volume=.12,delay=0){
+ function tone(frequency,duration,type='sine',volume=.12,delay=0,bus=null){
   if(!usable())return;const start=ctx.currentTime+delay,osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=type;osc.frequency.setValueAtTime(frequency,start);
   gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+.006);gain.gain.setValueAtTime(volume,start+duration*.6);gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(gain);gain.connect(master);osc.start(start);track(osc,[gain],start+duration+.02);
+  osc.connect(gain);gain.connect(bus||cueBus||master);osc.start(start);track(osc,[gain],start+duration+.02);
  }
- function hiss(duration,frequency,volume,delay=0){
+ function hiss(duration,frequency,volume,delay=0,bus=null){
   if(!usable())return;const start=ctx.currentTime+delay,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();source.buffer=noise;filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=.7;
   gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+.012);gain.gain.setValueAtTime(volume,start+duration*.6);gain.gain.linearRampToValueAtTime(0,start+duration);
-  source.connect(filter);filter.connect(gain);gain.connect(master);source.start(start);track(source,[filter,gain],start+duration+.02);
+  source.connect(filter);filter.connect(gain);gain.connect(bus||cueBus||master);source.start(start);track(source,[filter,gain],start+duration+.02);
  }
  function stopEngine(){if(!engine)return;const old=engine;engine=null;old.gain.gain.cancelScheduledValues(ctx.currentTime);old.gain.gain.setTargetAtTime(0,ctx.currentTime,.025);for(const osc of old.oscillators){osc.onended=()=>osc.disconnect();osc.stop(ctx.currentTime+.12)}old.oscillators[0].onended=()=>{old.oscillators[0].disconnect();old.gain.disconnect();old.filter.disconnect()}}
  function stopNitro(){
@@ -59,7 +67,7 @@ export function createSoundEngine(Context){
   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
   source.buffer=noise;source.loop=true;filter.type='bandpass';filter.frequency.value=2200;filter.Q.value=.5;
   gain.gain.value=0;gain.gain.setTargetAtTime(.24,ctx.currentTime,.02);filter.frequency.setTargetAtTime(3400,ctx.currentTime,.08);
-  source.connect(filter);filter.connect(gain);gain.connect(master);
+  source.connect(filter);filter.connect(gain);gain.connect(ambienceBus||master);
   source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start();
   nitro={source,filter,gain};
  }
@@ -73,7 +81,7 @@ export function createSoundEngine(Context){
   if(!squeal){
    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
    source.buffer=noise;source.loop=true;filter.type='bandpass';filter.Q.value=6;gain.gain.value=0;
-   source.connect(filter);filter.connect(gain);gain.connect(master);
+   source.connect(filter);filter.connect(gain);gain.connect(ambienceBus||master);
    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start();
    squeal={source,filter,gain};
   }
@@ -82,11 +90,11 @@ export function createSoundEngine(Context){
   squeal.gain.gain.setTargetAtTime(s.gain,ctx.currentTime,.05);
  }
  function stop(){stopEngine();stopNitro();stopSqueal();for(const source of effects){try{source.stop()}catch{}}effects.clear()}
- function setMuted(value){muted=!!value;if(master)master.gain.setTargetAtTime(muted?0:.65,ctx.currentTime,.02);if(muted)stop()}
+ function setMuted(value){muted=!!value;if(master)master.gain.setTargetAtTime(muted?0:.55,ctx.currentTime,.02);if(muted)stop()}
  function update(rpm,throttle,nitroActive=false,extra={}){
   if(!usable())return;
   updateNitro(nitroActive);updateSqueal(!!extra.burnout,rpm,extra.tyreTemp);
-  if(!engine){const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),a=ctx.createOscillator(),b=ctx.createOscillator();gain.gain.value=0;filter.type='lowpass';filter.Q.value=.6;a.type='sawtooth';b.type='triangle';b.detune.value=-8;a.connect(filter);b.connect(filter);filter.connect(gain);gain.connect(master);a.start();b.start();engine={gain,filter,oscillators:[a,b]}}
+  if(!engine){const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),a=ctx.createOscillator(),b=ctx.createOscillator();gain.gain.value=0;filter.type='lowpass';filter.Q.value=.6;a.type='sawtooth';b.type='triangle';b.detune.value=-8;a.connect(filter);b.connect(filter);filter.connect(gain);gain.connect(ambienceBus||master);a.start();b.start();engine={gain,filter,oscillators:[a,b]}}
   const s=engineSettings(rpm,throttle),now=ctx.currentTime;
   engine.oscillators[0].frequency.setTargetAtTime(s.frequency,now,.045);engine.oscillators[1].frequency.setTargetAtTime(s.frequency*.5,now,.045);engine.filter.frequency.setTargetAtTime(s.cutoff,now,.06);engine.gain.gain.setTargetAtTime(s.gain,now,.06);
  }
@@ -105,12 +113,12 @@ export function createSoundEngine(Context){
    source.buffer=noise;source.loop=true;filter.type='bandpass';filter.frequency.value=c.centre;filter.Q.value=.45;
    gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(c.volume,start+.25);
    gain.gain.setValueAtTime(c.volume,start+c.duration*.55);gain.gain.linearRampToValueAtTime(0,start+c.duration);
-   source.connect(filter);filter.connect(gain);gain.connect(master);source.start(start);
+   source.connect(filter);filter.connect(gain);gain.connect(ambienceBus||master);source.start(start);
    track(source,[filter,gain],start+c.duration+.05);
-   for(let i=0;i<c.whistles;i++)tone(2100+((i*373)%700),.16,'sine',.05,.15+i*.32);
+   for(let i=0;i<c.whistles;i++)tone(2100+((i*373)%700),.16,'sine',.05,.15+i*.32,ambienceBus);
   }
  }
- return {unlock,update,play,stop,setMuted};
+ return {unlock,update,play,stop,setMuted,levels:()=>({master:master?.gain.value??null,cue:cueBus?.gain.value??null,ambience:ambienceBus?.gain.value??null})};
 }
 
 export function installGameAudio(){

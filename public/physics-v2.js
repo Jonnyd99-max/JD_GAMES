@@ -156,8 +156,13 @@
   ghostCar.className='car ghost-car';ghostCar.hidden=true;ghostCar.setAttribute?.('aria-hidden','true');
   track.appendChild(ghostCar);
   const ghostBadge=document.createElement('div');ghostBadge.className='ghost-badge';ghostBadge.hidden=true;track.appendChild(ghostBadge);
-  let activeGhost=null;
-  document.addEventListener?.('jd:ghost',e=>{activeGhost=e.detail?.ghost||null;ghostCar.innerHTML=e.detail?.art||'';ghostCar.hidden=!activeGhost;ghostBadge.hidden=!activeGhost;if(activeGhost)ghostBadge.textContent='👻 GHOST '+Number(activeGhost.time).toFixed(2)+' S';renderRoad()});
+  let activeGhost=null,ghostEnabled=true;
+  try{ghostEnabled=localStorage.getItem('jd-ghost-enabled')!=='false'}catch{}
+  const ghostToggle=document.createElement('button');ghostToggle.type='button';ghostToggle.className='ghost-toggle';
+  const renderGhostToggle=()=>{ghostToggle.textContent=ghostEnabled?'👻 GHOST: ON':'👻 GHOST: OFF';ghostToggle.setAttribute('aria-pressed',String(ghostEnabled));ghostToggle.setAttribute('aria-label',ghostEnabled?'Hide ghost car':'Show ghost car');const show=!!activeGhost&&ghostEnabled;ghostCar.hidden=!show;ghostBadge.hidden=!show};
+  ghostToggle.onclick=()=>{ghostEnabled=!ghostEnabled;try{localStorage.setItem('jd-ghost-enabled',String(ghostEnabled))}catch{}renderGhostToggle();renderRoad()};
+  const raceBar=document.querySelector('#race .bar');if(raceBar?.append)raceBar.append(ghostToggle);
+  document.addEventListener?.('jd:ghost',e=>{activeGhost=e.detail?.ghost||null;ghostCar.innerHTML=e.detail?.art||'';renderGhostToggle();if(activeGhost)ghostBadge.textContent='👻 OVERALL PB '+Number(activeGhost.time).toFixed(2)+' S (INCL REACTION)';renderRoad()});
   const ghostDistAt=t=>{if(!activeGhost||!Array.isArray(activeGhost.distances)||t<=0)return 0;if(t>=activeGhost.time)return finishDistance;const pos=t/.2,i=Math.floor(pos),d=activeGhost.distances;const a=d[Math.min(i,d.length-1)],b=d[Math.min(i+1,d.length-1)];return a+(b-a)*(pos-i)};
   const finishLine=document.createElement('div');
   finishLine.className='finish-line';
@@ -165,7 +170,7 @@
   track.appendChild(finishLine);
   // Four times the visual travel, with one shared scale for all road objects.
   const finishDistance=402.336,metresToPixels=28;
-  style.textContent+=`.ghost-car{opacity:.42;filter:grayscale(.4) drop-shadow(0 0 12px #7fd4ffcc);z-index:3;pointer-events:none}.ghost-badge{position:absolute;left:12px;top:44px;z-index:6;background:#0b2233cc;color:#bfe9ff;border:1px solid #7fd4ff;border-radius:4px;padding:4px 8px;font:700 11px monospace;letter-spacing:1px}.road{animation:none!important;transform:none!important;left:0;width:100%;background-position-x:var(--road-offset,0px)}.finish-line{position:absolute;top:34%;bottom:0;width:24px;z-index:2;pointer-events:none;background:conic-gradient(#f4f4ee 25%,#151a1e 0 50%,#f4f4ee 0 75%,#151a1e 0) 0 0/24px 24px;border-left:2px solid #fff;border-right:2px solid #fff;box-shadow:0 0 8px #0006}.finish-line span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding:5px 10px;background:#111a20;color:#fff;font-size:12px;font-weight:900;letter-spacing:2px;border:1px solid #fff}.finish-line[hidden]{display:none}`;
+  style.textContent+=`.ghost-car{opacity:.42;filter:grayscale(.4) drop-shadow(0 0 12px #7fd4ffcc);z-index:2;pointer-events:none}.ghost-toggle{font-size:10px;white-space:nowrap;padding:6px 8px}.ghost-badge{position:absolute;left:12px;top:44px;z-index:6;background:#0b2233cc;color:#bfe9ff;border:1px solid #7fd4ff;border-radius:4px;padding:4px 8px;font:700 11px monospace;letter-spacing:1px}.road{animation:none!important;transform:none!important;left:0;width:100%;background-position-x:var(--road-offset,0px)}.finish-line{position:absolute;top:34%;bottom:0;width:24px;z-index:2;pointer-events:none;background:conic-gradient(#f4f4ee 25%,#151a1e 0 50%,#f4f4ee 0 75%,#151a1e 0) 0 0/24px 24px;border-left:2px solid #fff;border-right:2px solid #fff;box-shadow:0 0 8px #0006}.finish-line span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding:5px 10px;background:#111a20;color:#fff;font-size:12px;font-weight:900;letter-spacing:2px;border:1px solid #fff}.finish-line[hidden]{display:none}`;
   const renderRoad=()=>{
     const distance=state.dist||0;
     track.style?.setProperty('--speed-lines',String(state.nitroBoosting?.95:Math.min(.9,(state.speed||0)/220)));
@@ -177,7 +182,7 @@
     // Keep the opponent in the same moving world as the player and finish.
     const cpuNose=cpuCar.offsetLeft+cpuCar.offsetWidth*.962;
     cpuCar.style.transform=`translateX(${playerNose-cpuNose+((state.cpu||0)-distance)*metresToPixels}px)`;
-    if(activeGhost&&!ghostCar.hidden){const gd=ghostDistAt(state.time||0);ghostCar.style.transform=`translateX(${(gd-distance)*metresToPixels}px)`;const gap=gd-distance;ghostBadge.textContent='👻 GHOST '+Number(activeGhost.time).toFixed(2)+' S'+(state.phase==='GO'?' • '+(gap>=0?'+':'')+gap.toFixed(0)+' M':'')}
+    if(activeGhost&&!ghostCar.hidden){const gd=ghostDistAt(state.time||0);ghostCar.style.transform=`translateX(${(gd-distance)*metresToPixels}px)`;const gap=gd-distance;ghostBadge.textContent='👻 OVERALL PB '+Number(activeGhost.time).toFixed(2)+' S'+(state.phase==='GO'?' • '+(gap>=0?'+':'')+gap.toFixed(0)+' M':'')}
   };
   let finishTimer;
   const startWithPhysics=startRace,finishWithResults=finish,menuWithPhysics=showMenu;

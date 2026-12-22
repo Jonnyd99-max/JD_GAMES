@@ -162,7 +162,7 @@ document.addEventListener('jd:race-finished',e=>{
    const candidate=makeGhost(e.detail.ghostSamples,e.detail.playerTime);
    const {ghost,isNewBest}=betterGhost(previousGhost,candidate);
    if(ghost)working={...working,ghosts:{...working.ghosts,[ghostCarId]:ghost}};
-   e.detail.ghostText=isNewBest?`NEW GHOST ${e.detail.playerTime.toFixed(2)} S 👻`:previousGhost?`${e.detail.playerTime<previousGhost.time?'BEAT':'BEHIND'} GHOST ${previousGhost.time.toFixed(2)} S BY ${Math.abs(e.detail.playerTime-previousGhost.time).toFixed(2)} S`:'';
+   e.detail.ghostText=isNewBest?`NEW OVERALL PB GHOST ${e.detail.playerTime.toFixed(2)} S 👻`:previousGhost?`${e.detail.playerTime<previousGhost.time?'BEAT':'BEHIND'} OVERALL PB GHOST ${previousGhost.time.toFixed(2)} S BY ${Math.abs(e.detail.playerTime-previousGhost.time).toFixed(2)} S`:'';
   }
   // Daily: one scored attempt; practice pays only the normal race prize.
   let dailyBonus=0;
@@ -171,9 +171,9 @@ document.addEventListener('jd:race-finished',e=>{
    const recorded=recordDaily(working.daily,{date:attempt.daily.date,win:e.detail.win,foul:e.detail.foul,classIndex});
    dailyBonus=recorded.reward;
    working={...working,daily:recorded.daily,credits:Math.min(Number.MAX_SAFE_INTEGER,working.credits+dailyBonus)};
-   e.detail.dailyText=e.detail.foul?`Daily attempt burned by the red light — no daily bonus. 🔥 ${recorded.streak}-day streak. Practice runs available until tomorrow.`
-     :e.detail.win?`📅 Daily challenge won! +${credits(dailyBonus)} CR daily bonus · 🔥 ${recorded.streak}-day streak.`
-     :`📅 Daily challenge lost — +${credits(dailyBonus)} CR for finishing · 🔥 ${recorded.streak}-day streak. Practice runs available until tomorrow.`;
+   e.detail.dailyText=e.detail.foul?`Daily attempt burned by the red light — no daily bonus. 🔥 ${recorded.streak}-day attempt streak. Practice runs available until tomorrow.`
+     :e.detail.win?`📅 Daily challenge won! +${credits(dailyBonus)} CR daily bonus · 🔥 ${recorded.streak}-day attempt streak.`
+     :`📅 Daily challenge lost — +${credits(dailyBonus)} CR for finishing · 🔥 ${recorded.streak}-day attempt streak. Practice runs available until tomorrow.`;
   }
   const progress=attempt&&!attempt.daily?recordChampionshipWin(working,{...attempt,win:e.detail.win}):{save:working,newWin:false,licence:null};
   const saved=persist(progress.save);
