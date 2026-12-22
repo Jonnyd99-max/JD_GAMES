@@ -87,29 +87,34 @@ export function marginSummary({ win, playerTime, cpuTime, foul }) {
 // --- Burnout / tyre temperature -------------------------------------------
 // Before staging, holding the throttle in neutral spins the tyres up to
 // temperature. Cold tyres wheelspin off the line; overheated tyres bog.
-// The sweet spot has to be held, not just reached: feather the throttle.
+// Sparky fairness pass: the READY window is wide (52-90), heating tapers
+// inside it so full throttle gives ~2.3s in the window (was ~0.8s), and
+// cooling is slow enough to stage after releasing. The tree only arms once
+// tyres first reach READY (or after a 7s timeout), so holding the throttle
+// until green no longer guarantees overheated tyres.
 export const TYRE_START = 25;          // degrees, cold in the lanes
-export const TYRE_OPTIMAL = [58, 86];  // grip window
+export const TYRE_OPTIMAL = [52, 90];  // READY grip window
 export function tickTyre(temp, dt, { throttle = false, rpm = 900 } = {}) {
   const t = Number.isFinite(temp) ? temp : TYRE_START;
   const step = Math.max(0, Math.min(0.1, Number(dt) || 0));
   // Heating needs real revs; idling or gentle blips barely warm the rubber.
-  const heat = throttle && rpm > 2600 ? 30 * Math.min(1, (rpm - 2600) / 2400) + 6 : 0;
-  const cool = heat ? 0 : 7;
+  let heat = throttle && rpm > 2600 ? 30 * Math.min(1, (rpm - 2600) / 2400) + 6 : 0;
+  if (heat && t >= TYRE_OPTIMAL[0] && t <= TYRE_OPTIMAL[1]) heat *= 0.45; // taper in READY zone
+  const cool = heat ? 0 : 3.5;
   return Math.max(15, Math.min(115, t + (heat - cool) * step));
 }
 export function tyreRating(temp) {
   if (!Number.isFinite(temp)) return 'COLD';
-  if (temp < 42) return 'COLD';
+  if (temp < 40) return 'COLD';
   if (temp < TYRE_OPTIMAL[0]) return 'WARMING';
-  if (temp <= TYRE_OPTIMAL[1]) return 'OPTIMAL';
-  if (temp <= 98) return 'HOT';
+  if (temp <= TYRE_OPTIMAL[1]) return 'READY';
+  if (temp <= 100) return 'HOT';
   return 'OVERHEATED';
 }
 // Grip multiplier for the first moments off the line.
 export function tyreGrip(temp) {
   switch (tyreRating(temp)) {
-    case 'OPTIMAL': return 1.12;
+    case 'READY': return 1.12;
     case 'WARMING': return 0.92;
     case 'HOT': return 0.88;
     case 'OVERHEATED': return 0.68;   // bogs down, rubber gone greasy
@@ -118,12 +123,30 @@ export function tyreGrip(temp) {
 }
 // Launch verdict combining staged revs and tyre temperature. Temperature
 // can ruin a perfect-rev launch, and perfect tyres can't save bad revs.
+// Rev bands are forgiving: a binary touch pedal cannot hold exact revs.
 export function launchVerdict(stagedRpm, tyreTemp) {
   const rating = tyreRating(tyreTemp);
   if (rating === 'OVERHEATED') return 'BOGGED';
-  if (rating === 'COLD' && stagedRpm >= 3000) return 'WHEELSPIN';
-  if (stagedRpm > 4800) return 'WHEELSPIN';
-  if (stagedRpm >= 3000 && stagedRpm <= 4000) return rating === 'OPTIMAL' ? 'PERFECT' : 'GOOD';
+  if (rating === 'COLD' && stagedRpm >= 2800) return 'WHEELSPIN';
+  if (stagedRpm > 5200) return 'WHEELSPIN';
+  if (stagedRpm >= 2800 && stagedRpm <= 4600) return rating === 'READY' ? 'PERFECT' : 'GOOD';
   if (stagedRpm >= 2200) return 'GOOD';
   return 'SLOW';
+}
+// Plain-language reason a launch was poor, shown immediately at launch.
+export function launchReason(stagedRpm, tyreTemp) {
+  const rating = tyreRating(tyreTemp), verdict = launchVerdict(stagedRpm, tyreTemp);
+  if (verdict === 'PERFECT') return 'TYRES READY • REVS SPOT ON';
+  if (rating === 'OVERHEATED') return 'TYRES OVERHEATED — RELEASE EARLIER';
+  if (rating === 'COLD') return 'TYRES COLD — LONGER BURNOUT';
+  if (stagedRpm > 5200) return 'TOO MANY REVS — FEATHER THE PEDAL';
+  if (stagedRpm < 2200) return 'TOO FEW REVS — BUILD TO 3,000-4,000';
+  if (rating === 'HOT') return 'TYRES HOT — RELEASE SOONER';
+  if (rating === 'WARMING') return 'TYRES WARMING — A TOUCH MORE BURNOUT';
+  return 'TYRES READY';
+}
+// The tree arms when tyres first reach READY, or after 7s so a player who
+// never does a burnout still races (on cold tyres, their choice).
+export function treeShouldArm(tyreTemp, burnoutSeconds) {
+  return tyreTemp >= TYRE_OPTIMAL[0] || burnoutSeconds >= 7;
 }

@@ -8,8 +8,8 @@ test('burnout: holding throttle heats tyres through optimal to overheated', () =
   let t = TYRE_START;
   assert.equal(tyreRating(t), 'COLD');
   for (let i = 0; i < 14; i++) t = tickTyre(t, 0.1, { throttle: true, rpm: 6000 });
-  assert.equal(tyreRating(t), 'OPTIMAL', `after 1.4s: ${t}`);
-  for (let i = 0; i < 20; i++) t = tickTyre(t, 0.1, { throttle: true, rpm: 6000 });
+  assert.equal(tyreRating(t), 'READY', `after 1.4s: ${t}`);
+  for (let i = 0; i < 40; i++) t = tickTyre(t, 0.1, { throttle: true, rpm: 6000 });
   assert.equal(tyreRating(t), 'OVERHEATED', `held too long: ${t}`);
 });
 test('burnout: tyres cool when throttle released; gentle revs barely heat', () => {
@@ -49,7 +49,7 @@ test('tournament: field of 8, escalating opponents and prizes', () => {
   assert.ok(TOURNAMENT_ROUNDS[0].multiplier < TOURNAMENT_ROUNDS[1].multiplier);
   assert.ok(TOURNAMENT_ROUNDS[1].multiplier < TOURNAMENT_ROUNDS[2].multiplier);
   const finalPrize = raceReward({ win: true, opponentId: 'starter-4', prizeMultiplier: TOURNAMENT_ROUNDS[2].multiplier });
-  assert.equal(finalPrize, Math.floor(racePrize('starter-4') * 5));
+  assert.equal(finalPrize, Math.floor(racePrize('starter-4') * 2.5));
 });
 test('tournament: entry needs licence + matching car; foul eliminates', () => {
   assert.equal(startTournament(normaliseSave({}), 'starter').ok, true);
@@ -72,6 +72,6 @@ test('old saves load with tournament defaults; active bracket survives', () => {
   assert.deepEqual(junk.tournament, { titles: 0, active: null });
 });
 test('tournament foul pays exactly zero through awardRace', () => {
-  const r = awardRace(normaliseSave({}), { win: false, foul: true, opponentId: 'starter-4', prizeMultiplier: 5 });
+  const r = awardRace(normaliseSave({}), { win: false, foul: true, opponentId: 'starter-4', prizeMultiplier: 2.5 });
   assert.equal(r.reward, 0);
 });

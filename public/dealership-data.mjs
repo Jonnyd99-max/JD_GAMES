@@ -57,21 +57,26 @@ export const credits=n=>Math.round(n).toLocaleString('en-GB');
 export function normaliseSave(raw){
   const input=raw&&typeof raw==='object'?raw:{};
   const owned=[...new Set([STARTER_ID,...(Array.isArray(input.owned)?input.owned:[])])].filter(id=>getCar(id));
+  const tournament=cleanTournament(input.tournament,owned);
   return {version:1,credits:Number.isSafeInteger(input.credits)&&input.credits>=0?input.credits:STARTING_CREDITS,
-    owned,selected:owned.includes(input.selected)?input.selected:STARTER_ID,
+    owned,selected:tournament.active?tournament.active.playerId:(owned.includes(input.selected)?input.selected:STARTER_ID),
     tuning:Object.fromEntries(owned.filter(id=>input.tuning?.[id]).map(id=>[id,cleanTune(input.tuning[id])])),
     championship:{wins:cleanRaceWins(input.championship?.wins)},
-    economy:cleanEconomy(input.economy),tournament:cleanTournament(input.tournament)};
+    economy:cleanEconomy(input.economy),tournament};
 }
 function cleanEconomy(raw){
  const input=raw&&typeof raw==='object'?raw:{};
  return {streak:Number.isSafeInteger(input.streak)&&input.streak>0?Math.min(input.streak,999):0,
    lastDailyBonus:typeof input.lastDailyBonus==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.lastDailyBonus)?input.lastDailyBonus:null};
 }
-function cleanTournament(raw){
+function cleanTournament(raw,owned=[]){
  const input=raw&&typeof raw==='object'?raw:{};
- const active=input.active&&CLASSES.some(c=>c.id===input.active.classId)&&[0,1,2].includes(input.active.round)
-   ?{classId:input.active.classId,round:input.active.round,playerId:typeof input.active.playerId==='string'?input.active.playerId:STARTER_ID}:null;
+ const entrant=input.active&&getCar(input.active.playerId);
+ // A bracket only resumes if its entrant is still owned and in the bracket's
+ // class; anything else (sold car, tampered import) ends it, never carries
+ // the old round into a different car or class.
+ const active=entrant&&owned.includes(entrant.id)&&entrant.classId===input.active.classId&&[0,1,2].includes(input.active.round)
+   ?{classId:input.active.classId,round:input.active.round,playerId:entrant.id}:null;
  return {titles:Number.isSafeInteger(input.titles)&&input.titles>0?Math.min(input.titles,999):0,active};
 }
 function cleanRaceWins(raw){
@@ -81,6 +86,7 @@ function cleanRaceWins(raw){
 }
 export function purchaseCar(save,id){
   const car=getCar(id),current=normaliseSave(save);
+  if(current.tournament.active)return {ok:false,error:'Tournament in progress — finish or abandon it before buying a car (buying selects it).'};
   if(!car)return {ok:false,error:'Car not found.'};
   if(current.owned.includes(id))return {ok:false,error:'You already own this car.'};
   if(current.credits<car.price)return {ok:false,error:`You need ${credits(car.price-current.credits)} more credits.`};
@@ -88,6 +94,7 @@ export function purchaseCar(save,id){
 }
 export function selectCar(save,id){
   const current=normaliseSave(save);
+  if(current.tournament.active&&id!==current.tournament.active.playerId)return {ok:false,error:'Tournament entry is locked to your entered car — finish or abandon the tournament first.'};
   if(!current.owned.includes(id))return {ok:false,error:'Purchase this car before selecting it.'};
   return {ok:true,save:{...current,selected:id}};
 }
@@ -114,6 +121,7 @@ export function sellCar(save,id){
   const current=normaliseSave(save),car=getCar(id);
   if(!car||!current.owned.includes(id))return {ok:false,error:'You do not own this car.'};
   if(id===STARTER_ID)return {ok:false,error:'Your original car stays in your garage.'};
+  if(current.tournament.active?.playerId===id)return {ok:false,error:'That car is entered in a tournament — finish or abandon it before selling.'};
   return {ok:true,save:{...current,credits:Math.min(Number.MAX_SAFE_INTEGER,current.credits+resaleValue(car)),
     tuning:Object.fromEntries(Object.entries(current.tuning).filter(([key])=>key!==id)),
     owned:current.owned.filter(ownedId=>ownedId!==id),selected:current.selected===id?STARTER_ID:current.selected}};

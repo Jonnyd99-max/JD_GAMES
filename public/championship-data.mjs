@@ -115,9 +115,9 @@ export const REMATCH_MULTIPLIER=2;
 // other half). The player's path escalates: QF → SF → Final vs the champion.
 // A foul eliminates you, same as a loss. Prizes escalate per round.
 export const TOURNAMENT_ROUNDS=[
- {id:'QF',name:'Quarter-final',multiplier:1.5,variant:1},
- {id:'SF',name:'Semi-final',multiplier:2.5,variant:3},
- {id:'F',name:'Final',multiplier:5,variant:4},
+ {id:'QF',name:'Quarter-final',multiplier:1.25,variant:1},
+ {id:'SF',name:'Semi-final',multiplier:1.75,variant:3},
+ {id:'F',name:'Final',multiplier:2.5,variant:4},
 ];
 export function tournamentOpponent(classId,roundIndex){
  const round=TOURNAMENT_ROUNDS[roundIndex];if(!round)return null;
@@ -143,4 +143,17 @@ export function advanceTournament(active,{win=false,foul=false}={}){
  if(foul||!win)return{active:null,outcome:foul?'eliminated-foul':'eliminated'};
  if(active.round>=TOURNAMENT_ROUNDS.length-1)return{active:null,outcome:'champion'};
  return{active:{...active,round:active.round+1},outcome:'advanced'};
+}
+
+// Tournament prize multiplier for a round. Exactly this multiplier applies:
+// a final against an already-beaten champion does NOT also stack the
+// double-money rematch multiplier.
+export function tournamentPrizeMultiplier(active){
+ const round=active&&TOURNAMENT_ROUNDS[active.round];
+ return round?round.multiplier:1;
+}
+// Abandoning ends the bracket cleanly; credits and titles already earned stay.
+export function abandonTournament(save){
+ const current=normaliseSave(save);
+ return {...current,tournament:{titles:current.tournament.titles,active:null}};
 }
