@@ -11,7 +11,7 @@ test('five classes each contain five unique cars',()=>{
   for(const cls of CLASSES)assert.equal(CARS.filter(c=>c.classId===cls.id).length,5);
 });
 test('existing car starts owned and selected with initial credits',()=>{
-  assert.deepEqual(normaliseSave(),{version:1,credits:STARTING_CREDITS,owned:[STARTER_ID],selected:STARTER_ID,tuning:{},championship:{wins:[]},economy:{streak:0,lastDailyBonus:null},tournament:{titles:0,active:null}});
+  assert.deepEqual(normaliseSave(),{version:1,credits:STARTING_CREDITS,owned:[STARTER_ID],selected:STARTER_ID,tuning:{},championship:{wins:[]},economy:{streak:0,lastDailyBonus:null},tournament:{titles:0,active:null},ghosts:{},daily:{lastScoredDate:null,streak:0,bestStreak:0,lastResult:null}});
 });
 test('invalid saves are normalised without trusting unknown ownership',()=>{
   const save=normaliseSave({credits:-10,owned:['missing','roadster-0','roadster-0'],selected:'super-4'});
