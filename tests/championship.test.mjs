@@ -8,9 +8,9 @@ test('locked classes and mismatched cars cannot enter or register wins',()=>{let
 test('all 25 wins unlock in order and award final Champion licence',()=>{let s=normaliseSave({owned:CARS.map(c=>c.id)});let last;for(const cls of championshipStatus(s)){s=selectCar(s,cls.opponents[0].id).save;for(const c of cls.opponents){assert.ok(canEnterRace(s,c.id).ok);last=recordChampionshipWin(s,{opponentId:c.id,playerId:s.selected,win:true});s=last.save}}assert.equal(last.licence,'Champion');assert.equal(s.championship.wins.length,25);assert.ok(championshipStatus(s).every(c=>c.complete));assert.deepEqual(normaliseSave(JSON.parse(JSON.stringify(s))),s)});
 test('wins survive garage transactions, rewards and selection changes',()=>{let s=recordChampionshipWin(normaliseSave(),{opponentId:'starter-2',playerId:'starter-0',win:true}).save;s=purchaseCar(s,'starter-1').save;s=awardRace(s,{win:true}).save;assert.deepEqual(s.championship.wins,['starter-2']);assert.equal(s.selected,'starter-1')});
 test('malformed or out-of-order progress cannot skip licence requirements',()=>{const s=normaliseSave({championship:{wins:['missing','starter-1','starter-1','super-4','roadster-0']}});assert.deepEqual(s.championship.wins,['starter-1'])});
-test('a completed loss grants 375 credits without granting wins or licences',()=>{
- const original=normaliseSave(),reward=awardRace(original,{win:false,perfect:5,launch:'PERFECT'});
- assert.equal(reward.reward,375);assert.equal(reward.save.credits,original.credits+375);
+test('a completed loss grants a quarter prize plus daily bonus, without wins or licences',()=>{
+ const original=normaliseSave(),reward=awardRace(original,{win:false,perfect:5,launch:'PERFECT'},new Date('2026-12-22T10:00:00Z'));
+ assert.equal(reward.base,375);assert.equal(reward.reward,375+2500);assert.equal(reward.save.credits,original.credits+reward.reward);
  const progress=recordChampionshipWin(reward.save,{win:false,opponentId:'starter-4',playerId:'starter-0'});
  assert.deepEqual(progress.save.championship.wins,[]);assert.equal(progress.licence,null);assert.equal(championshipStatus(progress.save)[1].unlocked,false);
 });

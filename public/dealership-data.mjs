@@ -60,7 +60,13 @@ export function normaliseSave(raw){
   return {version:1,credits:Number.isSafeInteger(input.credits)&&input.credits>=0?input.credits:STARTING_CREDITS,
     owned,selected:owned.includes(input.selected)?input.selected:STARTER_ID,
     tuning:Object.fromEntries(owned.filter(id=>input.tuning?.[id]).map(id=>[id,cleanTune(input.tuning[id])])),
-    championship:{wins:cleanRaceWins(input.championship?.wins)}};
+    championship:{wins:cleanRaceWins(input.championship?.wins)},
+    economy:cleanEconomy(input.economy)};
+}
+function cleanEconomy(raw){
+ const input=raw&&typeof raw==='object'?raw:{};
+ return {streak:Number.isSafeInteger(input.streak)&&input.streak>0?Math.min(input.streak,999):0,
+   lastDailyBonus:typeof input.lastDailyBonus==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.lastDailyBonus)?input.lastDailyBonus:null};
 }
 function cleanRaceWins(raw){
  const supplied=new Set(Array.isArray(raw)?raw:[]),wins=[];
@@ -79,12 +85,19 @@ export function selectCar(save,id){
   if(!current.owned.includes(id))return {ok:false,error:'Purchase this car before selecting it.'};
   return {ok:true,save:{...current,selected:id}};
 }
+// Prizes scale with the class so later championships fund later cars:
+// a Supercar win is worth roughly fifteen Starter wins, not five.
+const CLASS_PRIZES=[1500,3500,7000,13000,22000];
 export function racePrize(opponentId){
- const opponent=getCar(opponentId);if(!opponent)return 1500;
+ const opponent=getCar(opponentId);if(!opponent)return CLASS_PRIZES[0];
  const classIndex=CLASSES.findIndex(c=>c.id===opponent.classId);
- return 1500+(classIndex*5+opponent.variant)*250;
+ return CLASS_PRIZES[classIndex]+opponent.variant*Math.round(CLASS_PRIZES[classIndex]*0.12);
 }
-export function raceReward({win=false,perfect=0,launch='',opponentId}){
+export const DAILY_BONUS=2500;
+// Win streaks pay +10% per consecutive win, capped at +50%.
+export const streakBonusRate=streak=>Math.min(0.5,Math.max(0,Math.floor(Number(streak)||0))*0.1);
+export function raceReward({win=false,perfect=0,launch='',opponentId,foul=false}){
+  if(foul)return 0; // a red-light foul pays nothing
   const base=racePrize(opponentId);
   if(!win)return Math.floor(base*.25);
   return base+Math.min(5,Math.max(0,Math.floor(Number(perfect)||0)))*100+(launch==='PERFECT'?300:0);
@@ -98,9 +111,36 @@ export function sellCar(save,id){
     tuning:Object.fromEntries(Object.entries(current.tuning).filter(([key])=>key!==id)),
     owned:current.owned.filter(ownedId=>ownedId!==id),selected:current.selected===id?STARTER_ID:current.selected}};
 }
-export function awardRace(save,result){
-  const current=normaliseSave(save),reward=raceReward(result);
-  return {reward,save:{...current,credits:Math.min(Number.MAX_SAFE_INTEGER,current.credits+reward)}};
+export function awardRace(save,result,now=new Date()){
+  const current=normaliseSave(save);
+  const base=raceReward(result);
+  const streak=result?.win?current.economy.streak+1:0;
+  const streakBonus=result?.win?Math.floor(base*streakBonusRate(streak-1)):0;
+  const today=now.toISOString().slice(0,10);
+  const dailyBonus=current.economy.lastDailyBonus===today?0:DAILY_BONUS;
+  const reward=base+streakBonus+dailyBonus;
+  return {reward,base,streakBonus,dailyBonus,streak,
+    save:{...current,credits:Math.min(Number.MAX_SAFE_INTEGER,current.credits+reward),
+      economy:{streak,lastDailyBonus:today}}};
+}
+// --- Save export / import -------------------------------------------------
+// A portable code so progress survives a cleared browser or a new phone.
+// Format: JD1.<base64url json>.<checksum>
+const checksum=text=>{let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return h.toString(36)};
+export function exportSave(save){
+  const json=JSON.stringify(normaliseSave(save));
+  const encoded=btoa(unescape(encodeURIComponent(json))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+  return `JD1.${encoded}.${checksum(encoded)}`;
+}
+export function importSave(code){
+  if(typeof code!=='string')return {ok:false,error:'Paste a save code first.'};
+  const parts=code.trim().split('.');
+  if(parts.length!==3||parts[0]!=='JD1')return {ok:false,error:'That does not look like a JD Games save code.'};
+  if(checksum(parts[1])!==parts[2])return {ok:false,error:'Save code is damaged or incomplete — check you copied all of it.'};
+  try{
+    const json=decodeURIComponent(escape(atob(parts[1].replaceAll('-','+').replaceAll('_','/'))));
+    return {ok:true,save:normaliseSave(JSON.parse(json))};
+  }catch{return {ok:false,error:'Save code could not be read.'}}
 }
 
 // Generated, transparent 16-bit sprites share the same geometry in every game view.

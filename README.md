@@ -1,25 +1,69 @@
-# JD Games v0.1
-Original browser gaming platform with a playable quarter-mile Drag Racer, manual gears, launch/shift timing, CPU opponent, keyboard and touch controls, responsive design, and local records.
+# JD Games
 
-## Development
-`pnpm install` then `pnpm dev`. Build with `pnpm build`; preview with `pnpm start`.
+Original browser gaming platform. The headline game is **Drag Racer**: a
+quarter-mile drag championship with manual gears, launch/shift timing,
+nitro, tuning, a dealership and garage, keyboard and touch controls, and
+local records. Also included: Badge Breaker and Flappy King.
+
+## Drag Racer
+
+- **Championship:** five classes (Starter, Roadster, American Muscle, Race
+  Car, Supercar), five rivals each. Beat all five to earn the licence for
+  the next class. Rivals have builds (engine/wheels/turbo/nitro) and a
+  nominal target time, but every race varies — reaction jitter, pace
+  swings, the odd bogged launch or sloppy shift — so no two runs match.
+- **The tree:** amber, then green after an unpredictable hold. Engaging
+  first gear before green is a red-light foul: race over, no prize.
+  Reaction time matters and is shown on the post-race timeslip, along with
+  60 ft / 1/8 mile / 1/4 mile splits, trap speed, shift quality and margin.
+- **Economy:** win prizes scale by class (1,500 CR in Starter to over
+  32,000 CR in Supercar), plus 100 CR per perfect shift (up to five),
+  300 CR for a perfect launch, a win-streak bonus (+10% per consecutive
+  win, capped at +50%) and a 2,500 CR daily bonus for your first finished
+  race each day. Finishing a lost race pays 25% of the base prize; a foul
+  pays nothing. Paid cars sell for 60% of purchase price; the original
+  JD-R S1 (owned from the start, with 10,000 starting credits) cannot be
+  sold.
+- **Tuning:** engine, wheels, turbo and nitro stages, paint and decals,
+  plus trade-off parts — short vs long final drive and drag slicks vs
+  low-drag tyres. Neither side of a trade-off is strictly better.
+- **Saves:** garage progress is stored locally under `jd-garage-v1`.
+  Use **Export save code** in the dealership/garage to copy a portable
+  code, and **Import save code** to restore it on another browser or
+  device. Saves are not online accounts or real-money balances.
 
 ## Controls
-Throttle: W, Up, or Space. Shift up: Right or E. Shift down: Left or Q. Escape returns to the menu. On touch, hold the right pedal and use the left gated shifter.
+
+Throttle: W, Up, or Space. Shift up: Right or E. Shift down: Left or Q.
+Hold N for nitro. Escape returns to the menu. On touch, hold the right
+pedal, use the left gated shifter, and hold the nitro bottle button.
+Launch at 3,000-4,000 RPM; shift at 6,200-6,700 RPM for a perfect shift.
+
+## Development
+
+`pnpm install` then `pnpm dev`. Build with `pnpm build`; preview with
+`pnpm start`. Tests: `pnpm test` (Node's built-in runner over `tests/`).
 
 ## GitHub Pages
-Push this folder to `JD_GAMES`, open Settings → Pages, select GitHub Actions, and run the included workflow. No custom domain is required.
 
-## Dealership and Garage
-The main menu includes Dealership below Garage. Five classes (Starter, Roadster, American Muscle, Race Car and Supercar) each contain five fictional cars. The JD-R S1 is owned from the start, with 10,000 initial in-game credits. Wins pay 1,500 credits, plus 100 per perfect shift (up to five) and 300 for a perfect launch. Losses pay no credits. Paid cars can be sold for 60% of their purchase price; the original car cannot be sold. Selling the selected car selects the JD-R S1 again.
-
-Garage purchases, credits and the selected car are saved locally under `jd-garage-v1`, separately from existing race statistics. These saves are device/browser-specific, not online accounts or secure real-money balances. The selected car changes both the race sprite and acceleration/gearing. Five-speed manual controls and the quarter-mile course are unchanged.
+Push this folder to `JD_GAMES`, open Settings -> Pages, select GitHub
+Actions, and run the included workflow. No custom domain is required.
 
 ## Published game source
-GitHub Pages serves `public/index.html` with `physics-v2.js` injected by the workflow. The dealership loads as a separate module (`dealership.js`, `dealership-data.mjs`, `dealership.css`) using the same deployment version. Keep these assets together when publishing; the older React prototype is not the current Pages entry point.
 
-## Remaining scope
-One CPU opponent and one track. Upgrades/tuning, nitrous, additional tracks, expanded audio and difficulty settings remain future work.
+GitHub Pages serves `public/index.html` with `physics-v2.js` injected by
+the workflow. Feature modules load alongside it with the same deployment
+version: `dealership.js` / `dealership-data.mjs` (garage, economy, saves),
+`championship.js` / `championship-data.mjs` (rivals, licences),
+`race-model.mjs` (tree timing, rival variance, splits), `tune-shop.js` /
+`tuning-data.mjs`, `how-to-play.js` and `game-audio.mjs`. Keep these
+assets together when publishing; the older React prototype in `app/` is
+not the current Pages entry point.
 
 ## Pixel-art vehicles
-The dealership, garage, home card and races share 25 transparent 256×92 pixel-art sprites in `public/cars/pixel/`. Each vehicle has its own artwork; the opponent uses the ivory Starter car. Sprite backgrounds were removed locally with user approval, and tyre contact points align at pixel row 88. CSS nearest-neighbour scaling keeps the pixel art crisp. `dealership-data.mjs` maps catalogue IDs to versioned asset URLs. Prices, credit rules and performance are independent of these visual assets.
+
+The dealership, garage, home card and races share 25 transparent 256x92
+pixel-art sprites in `public/cars/pixel/`. Each vehicle has its own
+artwork. CSS nearest-neighbour scaling keeps the pixel art crisp.
+`dealership-data.mjs` maps catalogue IDs to versioned asset URLs. Prices,
+credit rules and performance are independent of these visual assets.

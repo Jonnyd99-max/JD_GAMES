@@ -1,0 +1,85 @@
+// Pure race-day logic shared by the game and deterministic tests.
+// Randomness is injectable so every behaviour below can be tested exactly.
+
+const clamp01 = value => Math.max(0, Math.min(1, Number(value) || 0));
+
+// The tree: amber after a short staging pause, then green after a genuinely
+// unpredictable hold. Learning a fixed rhythm no longer works.
+export function treeTiming(random = Math.random) {
+  const amberDelay = 900 + clamp01(random()) * 900;      // 0.9–1.8s to amber
+  const greenHold = 700 + clamp01(random()) * 1800;      // 0.7–2.5s amber→green
+  return { amberDelay, greenDelay: amberDelay + greenHold };
+}
+
+// Engaging first gear before green is a red-light foul, like real drag racing.
+export function isFalseStart(phase) {
+  return phase === 'READY' || phase === 'AMBER';
+}
+
+// Reaction time quality, shown on the timeslip.
+export function reactionRating(seconds) {
+  if (!Number.isFinite(seconds)) return '—';
+  if (seconds < 0) return 'RED LIGHT';
+  if (seconds <= 0.15) return 'PRO';
+  if (seconds <= 0.3) return 'SHARP';
+  if (seconds <= 0.55) return 'STEADY';
+  return 'SLEEPY';
+}
+
+// Rivals are no longer metronomes. Each race they get reaction jitter, a
+// small pace swing, and occasionally a bogged launch or a sloppy shift
+// (modelled as a brief acceleration dip part-way down the track).
+export function rivalVariance(profile, random = Math.random) {
+  const roll = () => clamp01(random());
+  const reaction = Math.max(0.05, profile.reaction + (roll() - 0.5) * 0.35);
+  const pace = 0.97 + roll() * 0.055;                    // ±~3% pace swing
+  const bogged = roll() < 0.12;                          // poor launch
+  const sloppyShift = roll() < 0.18;                     // mid-track dip
+  return {
+    ...profile,
+    reaction,
+    launch: profile.launch * (bogged ? 0.55 : 1),
+    acceleration: profile.acceleration * pace,
+    topSpeed: profile.topSpeed * (0.99 + roll() * 0.02),
+    dip: sloppyShift ? { from: 2.2 + roll() * 2.5, seconds: 0.45, factor: 0.55 } : null,
+    form: bogged ? 'bogged launch' : sloppyShift ? 'sloppy shift' : pace > 1.015 ? 'on form' : pace < 0.985 ? 'off pace' : 'clean run',
+  };
+}
+
+// Speed of a rival at time t, honouring reaction, launch ramp and any dip.
+export function rivalSpeedAt(profile, t) {
+  if (t < profile.reaction) return 0;
+  const run = t - profile.reaction;
+  let speed = Math.min(profile.topSpeed, profile.launch + run * profile.acceleration);
+  if (profile.dip && run >= profile.dip.from && run < profile.dip.from + profile.dip.seconds) {
+    // A sloppy shift stalls progress rather than reversing it.
+    const dipSpeed = Math.min(profile.topSpeed,
+      profile.launch + profile.dip.from * profile.acceleration);
+    speed = Math.min(speed, dipSpeed + (run - profile.dip.from) * profile.acceleration * profile.dip.factor);
+  }
+  return speed;
+}
+
+// Split markers for the timeslip (metres).
+export const SPLITS = [
+  { id: 'sixty', label: '60 FT', metres: 18.288 },
+  { id: 'eighth', label: '⅛ MILE', metres: 201.168 },
+  { id: 'quarter', label: '¼ MILE', metres: 402.336 },
+];
+
+export function splitCrossed(previous, next, metres) {
+  return previous < metres && next >= metres;
+}
+
+export function formatSeconds(value) {
+  return Number.isFinite(value) ? value.toFixed(2) + ' S' : '—';
+}
+
+// One-line margin summary for the results screen.
+export function marginSummary({ win, playerTime, cpuTime, foul }) {
+  if (foul) return 'RED LIGHT — FOUL START';
+  if (!Number.isFinite(playerTime)) return '';
+  if (!Number.isFinite(cpuTime)) return win ? 'WIN BY A MILE' : '';
+  const gap = Math.abs(cpuTime - playerTime);
+  return `${win ? 'WON' : 'LOST'} BY ${gap.toFixed(2)} S`;
+}
