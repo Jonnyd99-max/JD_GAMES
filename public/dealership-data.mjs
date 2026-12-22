@@ -1,4 +1,5 @@
 import {cleanTune} from './tuning-data.mjs';
+import {cleanGhosts,cleanDaily} from './ghost-daily.mjs';
 // Fictional cars, local-only credit economy, and the shared pixel car renderer.
 export const CLASSES = [
   {id:'starter',name:'Starter',tag:'Every story starts here',description:'Lightweight street cars. Accessible, nimble, and ready for your first quarter mile.'},
@@ -62,7 +63,8 @@ export function normaliseSave(raw){
     owned,selected:tournament.active?tournament.active.playerId:(owned.includes(input.selected)?input.selected:STARTER_ID),
     tuning:Object.fromEntries(owned.filter(id=>input.tuning?.[id]).map(id=>[id,cleanTune(input.tuning[id])])),
     championship:{wins:cleanRaceWins(input.championship?.wins)},
-    economy:cleanEconomy(input.economy),tournament};
+    economy:cleanEconomy(input.economy),tournament,
+    ghosts:cleanGhosts(input.ghosts,new Set(CARS.map(c=>c.id))),daily:cleanDaily(input.daily)};
 }
 function cleanEconomy(raw){
  const input=raw&&typeof raw==='object'?raw:{};

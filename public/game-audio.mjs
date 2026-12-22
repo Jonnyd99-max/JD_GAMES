@@ -2,11 +2,30 @@ export function engineSettings(rpm,throttle){
  const revs=Math.max(700,Math.min(8000,Number(rpm)||900));
  return {frequency:revs/50,gain:throttle?.075:.035,cutoff:240+revs*(throttle?.14:.08)};
 }
+// Tyre squeal while doing a burnout: pitch climbs with revs, louder as the
+// rubber gets hot. Pure settings so the mapping is testable without audio.
+export function squealSettings(rpm,tyreTemp){
+ const revs=Math.max(900,Math.min(7000,Number(rpm)||900));
+ const heat=Math.max(0,Math.min(1,((Number(tyreTemp)||25)-25)/70));
+ return {frequency:750+revs*.16,gain:.035+heat*.075};
+}
+// Shift feedback: perfect shifts get a crisp mechanical clunk + blip,
+// early/late/limiter shifts sound duller and lower.
+export function shiftSettings(quality){
+ const q=String(quality||'').toUpperCase();
+ if(q.includes('PERFECT'))return {clunk:180,blip:880,volume:.16};
+ if(q.includes('GOOD'))return {clunk:150,blip:660,volume:.12};
+ if(q.includes('LIMITER'))return {clunk:110,blip:330,volume:.14};
+ return {clunk:120,blip:440,volume:.1};
+}
+export function crowdSettings(win){
+ return win?{duration:2.2,volume:.2,centre:750,whistles:5}:{duration:1.4,volume:.1,centre:420,whistles:0};
+}
 export const COUNTDOWN={ready:{frequency:660,duration:.13},amber:{frequency:660,duration:.13},go:{frequency:990,duration:.65}};
 
 // Procedural audio: no downloads, external samples, or autoplay on page load.
 export function createSoundEngine(Context){
- let ctx=null,master=null,engine=null,nitro=null,muted=false,noise=null;
+ let ctx=null,master=null,engine=null,nitro=null,squeal=null,muted=false,noise=null;
  const effects=new Set();
  const usable=()=>ctx&&ctx.state==='running'&&!muted;
  function unlock(){
@@ -44,11 +63,29 @@ export function createSoundEngine(Context){
   source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start();
   nitro={source,filter,gain};
  }
- function stop(){stopEngine();stopNitro();for(const source of effects){try{source.stop()}catch{}}effects.clear()}
+ function stopSqueal(){
+  if(!squeal)return;const old=squeal;squeal=null;
+  old.gain.gain.cancelScheduledValues(ctx.currentTime);old.gain.gain.setTargetAtTime(0,ctx.currentTime,.02);
+  old.source.stop(ctx.currentTime+.09);
+ }
+ function updateSqueal(active,rpm,tyreTemp){
+  if(!active){stopSqueal();return}if(!usable())return;
+  if(!squeal){
+   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+   source.buffer=noise;source.loop=true;filter.type='bandpass';filter.Q.value=6;gain.gain.value=0;
+   source.connect(filter);filter.connect(gain);gain.connect(master);
+   source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start();
+   squeal={source,filter,gain};
+  }
+  const s=squealSettings(rpm,tyreTemp);
+  squeal.filter.frequency.setTargetAtTime(s.frequency,ctx.currentTime,.04);
+  squeal.gain.gain.setTargetAtTime(s.gain,ctx.currentTime,.05);
+ }
+ function stop(){stopEngine();stopNitro();stopSqueal();for(const source of effects){try{source.stop()}catch{}}effects.clear()}
  function setMuted(value){muted=!!value;if(master)master.gain.setTargetAtTime(muted?0:.65,ctx.currentTime,.02);if(muted)stop()}
- function update(rpm,throttle,nitroActive=false){
+ function update(rpm,throttle,nitroActive=false,extra={}){
   if(!usable())return;
-  updateNitro(nitroActive);
+  updateNitro(nitroActive);updateSqueal(!!extra.burnout,rpm,extra.tyreTemp);
   if(!engine){const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),a=ctx.createOscillator(),b=ctx.createOscillator();gain.gain.value=0;filter.type='lowpass';filter.Q.value=.6;a.type='sawtooth';b.type='triangle';b.detune.value=-8;a.connect(filter);b.connect(filter);filter.connect(gain);gain.connect(master);a.start();b.start();engine={gain,filter,oscillators:[a,b]}}
   const s=engineSettings(rpm,throttle),now=ctx.currentTime;
   engine.oscillators[0].frequency.setTargetAtTime(s.frequency,now,.045);engine.oscillators[1].frequency.setTargetAtTime(s.frequency*.5,now,.045);engine.filter.frequency.setTargetAtTime(s.cutoff,now,.06);engine.gain.gain.setTargetAtTime(s.gain,now,.06);
@@ -59,6 +96,19 @@ export function createSoundEngine(Context){
   if(name==='purchase'){hiss(.045,2500,.12);tone(1350,.1,'triangle',.15,.02);tone(2100,.5,'sine',.16,.11);tone(2800,.4,'sine',.065,.14)}
   if(name==='wheels'){hiss(.43,700,.065);for(let i=0;i<7;i++){hiss(.038,1300,.22,i*.058);tone(110+i*4,.035,'square',.045,i*.058)}}
   if(name==='spray'){hiss(.055,1600,.12);hiss(.55,4800,.2,.055)}
+  if(name==='foul'){tone(185,.55,'square',.18);tone(185,.55,'square',.12,.08)}
+  if(name.startsWith('shift:')){const s=shiftSettings(name.slice(6));hiss(.05,900,s.volume);tone(s.clunk,.09,'square',s.volume);tone(s.blip,.12,'triangle',s.volume*.8,.03)}
+  if(name.startsWith('launch:')){const rating=name.slice(7);hiss(.5,rating==='WHEELSPIN'?1500:800,rating==='PERFECT'?.1:.16);if(rating==='PERFECT'){tone(740,.14,'triangle',.14);tone(1100,.2,'triangle',.12,.09)}}
+  if(name==='crowd-win'||name==='crowd-loss'){
+   const c=crowdSettings(name==='crowd-win'),start=ctx.currentTime;
+   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+   source.buffer=noise;source.loop=true;filter.type='bandpass';filter.frequency.value=c.centre;filter.Q.value=.45;
+   gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(c.volume,start+.25);
+   gain.gain.setValueAtTime(c.volume,start+c.duration*.55);gain.gain.linearRampToValueAtTime(0,start+c.duration);
+   source.connect(filter);filter.connect(gain);gain.connect(master);source.start(start);
+   track(source,[filter,gain],start+c.duration+.05);
+   for(let i=0;i<c.whistles;i++)tone(2100+((i*373)%700),.16,'sine',.05,.15+i*.32);
+  }
  }
  return {unlock,update,play,stop,setMuted};
 }
@@ -80,9 +130,11 @@ export function installGameAudio(){
  document.addEventListener('pointerdown',unlock,true);document.addEventListener('keydown',unlock,true);
  document.addEventListener('jd:race-start',()=>{active=true;sound.stop();sound.play('ready')});
  document.addEventListener('jd:countdown',e=>{if(active&&!document.hidden&&!blurred)sound.play(e.detail)});
- document.addEventListener('jd:engine',e=>{if(active&&!document.hidden&&!blurred)sound.update(e.detail.rpm,e.detail.throttle,e.detail.nitro)});
+ document.addEventListener('jd:engine',e=>{if(active&&!document.hidden&&!blurred)sound.update(e.detail.rpm,e.detail.throttle,e.detail.nitro,{burnout:e.detail.burnout,tyreTemp:e.detail.tyreTemp})});
+ document.addEventListener('jd:shift',e=>{if(active&&!document.hidden&&!blurred)sound.play('shift:'+(e.detail?.quality||''))});
+ document.addEventListener('jd:launch',e=>{if(active&&!document.hidden&&!blurred)sound.play('launch:'+(e.detail?.rating||''))});
  const stop=()=>{active=false;sound.stop()};
- document.addEventListener('jd:race-finished',stop);document.addEventListener('jd:race-audio-stop',stop);
+ document.addEventListener('jd:race-finished',e=>{stop();if(!document.hidden&&!blurred&&!e.detail?.foul)sound.play(e.detail?.win?'crowd-win':'crowd-loss')});document.addEventListener('jd:race-audio-stop',stop);
  window.addEventListener('blur',()=>{blurred=true;sound.stop()});window.addEventListener('focus',()=>{blurred=false});document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.stop()});
  document.addEventListener('jd:purchase',()=>{if(!document.hidden&&!blurred)sound.play('purchase')});
  document.addEventListener('jd:shop-selection',e=>{if(document.hidden||blurred)return;const now=performance.now();if(now-lastSelection<120)return;lastSelection=now;sound.play(e.detail==='wheels'?'wheels':'spray')});

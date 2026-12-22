@@ -8,6 +8,7 @@ const {createChampionship}=await import(assetUrl('championship.js'));
 const {createHowToPlay}=await import(assetUrl('how-to-play.js'));
 const {installGameAudio}=await import(assetUrl('game-audio.mjs'));
 const {recordChampionshipWin}=await import(assetUrl('championship-data.mjs'));
+const {makeGhost,betterGhost,recordDaily}=await import(assetUrl('ghost-daily.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=assetUrl('dealership.css');document.head.appendChild(css);
 
 let garageSave=normaliseSave(),storageError='',activeClass='starter',selectedId=STARTER_ID,garageId=STARTER_ID,mode='dealership';
@@ -143,17 +144,41 @@ function renderTimeslip(d){
    <tr><td>LAUNCH</td><td>${d.launch||'—'}</td></tr>
    <tr><td>TYRES</td><td>${d.tyreRating?d.tyreRating+' '+d.tyreTemp+'°':'—'}</td></tr>
    <tr><td>SHIFTS</td><td>${shifts}</td></tr>
-   <tr><td>MARGIN</td><td>${margin}</td></tr></table>`;
+   <tr><td>MARGIN</td><td>${margin}</td></tr>${d.ghostText?`<tr><td>GHOST</td><td>${d.ghostText}</td></tr>`:''}</table>`;
 }
-document.addEventListener('jd:race-start',()=>{freshSave();applyCar();rewardNotice.textContent='';timeslip.innerHTML=''});
+document.addEventListener('jd:race-start',()=>{freshSave();applyCar();rewardNotice.textContent='';timeslip.innerHTML='';
+  const ghost=garageSave.ghosts?.[garageSave.selected]||null;
+  document.dispatchEvent(new CustomEvent('jd:ghost',{detail:{ghost,art:ghost?carArt(getCar(garageSave.selected)):''}}));
+ });
 document.addEventListener('jd:race-finished',e=>{
   const attempt=championship?.takeAttempt();
   if(!freshSave()){rewardNotice.textContent=storageError;return}
   const result=awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId,prizeMultiplier:attempt?.prizeMultiplier||1});
-  const progress=attempt?recordChampionshipWin(result.save,{...attempt,win:e.detail.win}):{save:result.save,newWin:false,licence:null};
+  let working=result.save;
+  // Ghost: best finished run per car. Fouls never set a ghost.
+  const ghostCarId=attempt?.playerId||working.selected;
+  const previousGhost=working.ghosts?.[ghostCarId]||null;
+  if(!e.detail.foul&&Number.isFinite(e.detail.playerTime)){
+   const candidate=makeGhost(e.detail.ghostSamples,e.detail.playerTime);
+   const {ghost,isNewBest}=betterGhost(previousGhost,candidate);
+   if(ghost)working={...working,ghosts:{...working.ghosts,[ghostCarId]:ghost}};
+   e.detail.ghostText=isNewBest?`NEW GHOST ${e.detail.playerTime.toFixed(2)} S 👻`:previousGhost?`${e.detail.playerTime<previousGhost.time?'BEAT':'BEHIND'} GHOST ${previousGhost.time.toFixed(2)} S BY ${Math.abs(e.detail.playerTime-previousGhost.time).toFixed(2)} S`:'';
+  }
+  // Daily: one scored attempt; practice pays only the normal race prize.
+  let dailyBonus=0;
+  if(attempt?.daily?.scored){
+   const classIndex=CLASSES.findIndex(c=>c.id===getCar(ghostCarId)?.classId);
+   const recorded=recordDaily(working.daily,{date:attempt.daily.date,win:e.detail.win,foul:e.detail.foul,classIndex});
+   dailyBonus=recorded.reward;
+   working={...working,daily:recorded.daily,credits:Math.min(Number.MAX_SAFE_INTEGER,working.credits+dailyBonus)};
+   e.detail.dailyText=e.detail.foul?`Daily attempt burned by the red light — no daily bonus. 🔥 ${recorded.streak}-day streak. Practice runs available until tomorrow.`
+     :e.detail.win?`📅 Daily challenge won! +${credits(dailyBonus)} CR daily bonus · 🔥 ${recorded.streak}-day streak.`
+     :`📅 Daily challenge lost — +${credits(dailyBonus)} CR for finishing · 🔥 ${recorded.streak}-day streak. Practice runs available until tomorrow.`;
+  }
+  const progress=attempt&&!attempt.daily?recordChampionshipWin(working,{...attempt,win:e.detail.win}):{save:working,newWin:false,licence:null};
   const saved=persist(progress.save);
   renderTimeslip(e.detail);
-  const extras=[result.streakBonus?`STREAK +${credits(result.streakBonus)}`:'',result.dailyBonus?`DAILY BONUS +${credits(result.dailyBonus)}`:''].filter(Boolean).join(' · ');
+  const extras=[result.streakBonus?`STREAK +${credits(result.streakBonus)}`:'',result.dailyBonus?`DAILY BONUS +${credits(result.dailyBonus)}`:'',typeof dailyBonus!=='undefined'&&dailyBonus?`DAILY CHALLENGE +${credits(dailyBonus)}`:''].filter(Boolean).join(' · ');
   rewardNotice.textContent=saved?`+${credits(result.reward)} CR ${e.detail.foul?'FOUL — NO PRIZE':e.detail.win?'WON':'FINISH REWARD (25%)'}${extras?' · '+extras:''} · BALANCE ${credits(garageSave.credits)} CR`:storageError;
   if(saved)championship?.showResult(progress,e.detail,attempt);
 });

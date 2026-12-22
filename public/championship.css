@@ -10,3 +10,4 @@
 .bracket-round small,.bracket-round strong,.bracket-round span{display:block}.bracket-round small{color:#aebec9;letter-spacing:1px;font-size:9px}.bracket-round strong{margin:8px 0}.bracket-round span{font:10px monospace;color:#edbc62}
 .bracket-round.current{border-color:#edbc62;box-shadow:0 0 0 1px #edbc62}.bracket-round.done{border-color:#5cbd85;opacity:.8}.bracket-arrow{align-self:center;color:#edbc62;font-size:20px}
 @media(max-width:720px){.tournament-entry{flex-direction:column;align-items:stretch}.bracket-round{min-width:100px;padding:12px}}
+.daily-entry{background:linear-gradient(135deg,#12283a,#17232d);border-color:#7fd4ff}.daily-entry button{background:#7fd4ff}
