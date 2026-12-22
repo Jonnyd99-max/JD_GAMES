@@ -27,4 +27,5 @@ export function buyPart(save,carId,category,id){
  return {ok:true,save:{...save,credits:save.credits-part.price,tuning:{...save.tuning,[carId]:{...current,[category]:id}}}};
 }
 // Simulation-time charge: pausing or returning to a menu cannot burn fuel.
-export function tickNitro(remaining,dt,active){const used=active?Math.min(Math.max(0,remaining),Math.max(0,dt)):0;return {remaining:Math.max(0,remaining-used),multiplier:dt>0?1+.65*used/dt:1}}
+export const NITRO_BOOST=1.05,NITRO_DRAIN=1.35;
+export function tickNitro(remaining,dt,active){const used=active?Math.min(Math.max(0,remaining),Math.max(0,dt)*NITRO_DRAIN):0;return {remaining:Math.max(0,remaining-used),multiplier:used>0?1+NITRO_BOOST:1}}
