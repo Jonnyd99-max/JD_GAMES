@@ -117,11 +117,11 @@ export function awardRace(save,result,now=new Date()){
   const streak=result?.win?current.economy.streak+1:0;
   const streakBonus=result?.win?Math.floor(base*streakBonusRate(streak-1)):0;
   const today=now.toISOString().slice(0,10);
-  const dailyBonus=current.economy.lastDailyBonus===today?0:DAILY_BONUS;
+  const dailyBonus=result?.foul||current.economy.lastDailyBonus===today?0:DAILY_BONUS; // foul pays exactly zero and does not consume the daily bonus
   const reward=base+streakBonus+dailyBonus;
   return {reward,base,streakBonus,dailyBonus,streak,
     save:{...current,credits:Math.min(Number.MAX_SAFE_INTEGER,current.credits+reward),
-      economy:{streak,lastDailyBonus:today}}};
+      economy:{streak,lastDailyBonus:dailyBonus?today:current.economy.lastDailyBonus}}};
 }
 // --- Save export / import -------------------------------------------------
 // A portable code so progress survives a cleared browser or a new phone.

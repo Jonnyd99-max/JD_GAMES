@@ -6,8 +6,8 @@ export const PARTS={
  // Trade-off parts: neither option is strictly better. Short gearing and
  // slicks launch harder but cap top speed; long gearing and eco tyres do
  // the opposite. Ids are names, so they can be swapped freely.
- gearing:[{id:'short',name:'Short final drive',price:1600,acceleration:.09,mph:-9,blurb:'Harder launch, lower top speed'},{id:'long',name:'Long final drive',price:1600,acceleration:-.05,mph:11,blurb:'Higher top speed, softer launch'}],
- tyres:[{id:'slicks',name:'Drag slicks',price:2000,acceleration:.07,mph:-4,blurb:'Maximum grip off the line'},{id:'eco',name:'Low-drag tyres',price:1200,acceleration:-.03,mph:6,blurb:'Less drag at speed, less grip'}],
+ gearing:[{id:'short',name:'Short final drive',price:1600,acceleration:.09,mph:-9,blurb:'Harder launch, lower top speed'},{id:'long',name:'Long final drive',price:1600,acceleration:-.02,mph:14,blurb:'Higher top speed, softer launch'}],
+ tyres:[{id:'slicks',name:'Drag slicks',price:2000,acceleration:.07,mph:-4,blurb:'Maximum grip off the line'},{id:'eco',name:'Low-drag tyres',price:1200,acceleration:-.01,mph:8,blurb:'Less drag at speed, less grip'}],
  paint:[{id:'red',name:'Signal red',color:'#ef4545',price:100},{id:'blue',name:'Electric blue',color:'#4085ee',price:100},{id:'green',name:'Acid green',color:'#64df55',price:100},{id:'yellow',name:'Sunburst yellow',color:'#f6c843',price:100},{id:'purple',name:'Midnight purple',color:'#a968dd',price:100},{id:'white',name:'Pearl white',color:'#e4e8ed',price:100},{id:'black',name:'Graphite black',color:'#484e57',price:100}],
  decal:[{id:'none',name:'Remove decal',price:0},{id:'stripe',name:'Speed stripe',price:250},{id:'bolt',name:'Lightning bolt',price:500},{id:'number',name:'Race number 07',price:750}]
 };
