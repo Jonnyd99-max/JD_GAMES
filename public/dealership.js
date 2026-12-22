@@ -141,6 +141,7 @@ function renderTimeslip(d){
    <tr><td>¼ MILE</td><td>${fmtS(d.playerTime)}</td></tr>
    <tr><td>TRAP SPEED</td><td>${d.trapSpeed?d.trapSpeed+' MPH':'—'}</td></tr>
    <tr><td>LAUNCH</td><td>${d.launch||'—'}</td></tr>
+   <tr><td>TYRES</td><td>${d.tyreRating?d.tyreRating+' '+d.tyreTemp+'°':'—'}</td></tr>
    <tr><td>SHIFTS</td><td>${shifts}</td></tr>
    <tr><td>MARGIN</td><td>${margin}</td></tr></table>`;
 }
@@ -148,13 +149,13 @@ document.addEventListener('jd:race-start',()=>{freshSave();applyCar();rewardNoti
 document.addEventListener('jd:race-finished',e=>{
   const attempt=championship?.takeAttempt();
   if(!freshSave()){rewardNotice.textContent=storageError;return}
-  const result=awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId});
+  const result=awardRace(garageSave,{...e.detail,opponentId:attempt?.opponentId,prizeMultiplier:attempt?.prizeMultiplier||1});
   const progress=attempt?recordChampionshipWin(result.save,{...attempt,win:e.detail.win}):{save:result.save,newWin:false,licence:null};
   const saved=persist(progress.save);
   renderTimeslip(e.detail);
   const extras=[result.streakBonus?`STREAK +${credits(result.streakBonus)}`:'',result.dailyBonus?`DAILY BONUS +${credits(result.dailyBonus)}`:''].filter(Boolean).join(' · ');
   rewardNotice.textContent=saved?`+${credits(result.reward)} CR ${e.detail.foul?'FOUL — NO PRIZE':e.detail.win?'WON':'FINISH REWARD (25%)'}${extras?' · '+extras:''} · BALANCE ${credits(garageSave.credits)} CR`:storageError;
-  if(saved)championship?.showResult(progress);
+  if(saved)championship?.showResult(progress,e.detail,attempt);
 });
 // Preserve normal race key handling; showroom keys must not shift gears in the background.
 window.addEventListener('keydown',e=>{if(panel.classList.contains('hide'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','KeyW'].includes(e.code))e.stopImmediatePropagation()},true);
