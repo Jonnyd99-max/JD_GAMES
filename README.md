@@ -5,6 +5,18 @@ quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
 local records. Also included: Badge Breaker and Flappy King.
 
+## Badge Breaker
+
+Breakout-style: 50 levels (20 club crests, 30 national flags), Manchester
+United first, then ordered by brick count. Clear 88% of the coloured
+bricks to advance (progress shown in the HUD); within 20 bricks of the
+target the remaining bricks pulse and a laser/blue drop is guaranteed.
+Anti-stall nudges the ball after 15 seconds without a brick hit. Ten
+power-ups, armoured bricks, steel patterns that vary by flag. Drag to
+move (touch drags are relative so your finger need not cover the paddle),
+tap/Space to launch, aim with paddle position and movement. Generated
+sound (shared mute with Drag Racer) and brick particles.
+
 ## Drag Racer
 
 - **Championship:** five classes (Starter, Roadster, American Muscle, Race

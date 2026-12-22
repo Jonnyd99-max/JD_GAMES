@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createGame,bricksFor,tick,launch,move,fire,applyPower,POWERS,normaliseSave,recordResult,WIDTH,HEIGHT,PADDLE_Y} from '../public/badge-breaker-model.mjs';
 const levels=JSON.parse(readFileSync(new URL('../public/ballistic-levels.json',import.meta.url),'utf8'));
-const simple=()=>{const g=createGame(levels[0]);g.bricks=[{x:250,y:250,w:40,h:15,color:'#f00',hp:1,solid:false},{x:400,y:100,w:20,h:15,color:'#fff',hp:1,solid:false}];g.remaining=2;launch(g);return g};
+const simple=()=>{const g=createGame(levels[0]);g.bricks=[{x:250,y:250,w:40,h:15,color:'#f00',hp:1,solid:false},{x:400,y:100,w:20,h:15,color:'#fff',hp:1,solid:false}];g.total=2;g.remaining=2;g.clearTarget=2;g.endgameDrop=true;launch(g);return g};
 test('50 distinct sourced layouts, Manchester United first, 20 crests and 30 flags',()=>{
  assert.equal(levels.length,50);assert.equal(levels[0].name,'Manchester United');
  assert.equal(levels.filter(l=>l.kind==='Club crest').length,20);assert.equal(levels.filter(l=>l.kind==='National flag').length,30);
