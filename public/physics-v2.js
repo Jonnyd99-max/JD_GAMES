@@ -153,6 +153,11 @@
   penaltyUrl.search=new URL(document.currentScript.src).search;
   penaltyScript.type='module';penaltyScript.src=penaltyUrl.href;
   document.head.appendChild(penaltyScript);
+  const pubScript=document.createElement('script');
+  const pubUrl=new URL('pub-tycoon.js',document.currentScript.src);
+  pubUrl.search=new URL(document.currentScript.src).search;
+  pubScript.type='module';pubScript.src=pubUrl.href;
+  document.head.appendChild(pubScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
