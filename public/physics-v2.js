@@ -163,6 +163,11 @@
   dartsUrl.search=new URL(document.currentScript.src).search;
   dartsScript.type='module';dartsScript.src=dartsUrl.href;
   document.head.appendChild(dartsScript);
+  const poolScript=document.createElement('script');
+  const poolUrl=new URL('pool.js',document.currentScript.src);
+  poolUrl.search=new URL(document.currentScript.src).search;
+  poolScript.type='module';poolScript.src=poolUrl.href;
+  document.head.appendChild(poolScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
