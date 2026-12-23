@@ -2,6 +2,14 @@ export const WIDTH=576,HEIGHT=720,PADDLE_Y=670,SAVE_KEY='jd-badge-breaker-v1';
 // A level is cleared at 88% of its breakable bricks: the last-brick hunt
 // on a 600+ brick crest was the dominant experience, not the challenge.
 export const CLEAR_FRACTION=.88,ENDGAME_BRICKS=20,STALL_SECONDS=15;
+// Endgame window scales with board size: a fixed 20 is 15 percent of
+// Tottenham (130 bricks) but only 2.5 percent of an 812-brick crest.
+export const endgameWindow=total=>clamp(Math.round(total*.04),6,ENDGAME_BRICKS);
+// Pinned level orders for save migration. Old saves stored only a numeric
+// unlocked count against the OLD order; mapping that count through the new
+// order would silently swap which levels a player had earned.
+export const OLD_LEVEL_ORDER=Object.freeze(["Manchester United", "United Kingdom", "AFC Bournemouth", "United States", "Arsenal", "England", "Aston Villa", "Scotland", "Brentford", "Wales", "Brighton & Hove Albion", "France", "Chelsea", "Germany", "Coventry City", "Italy", "Crystal Palace", "Spain", "Everton", "Portugal", "Fulham", "Netherlands", "Hull City", "Belgium", "Ipswich Town", "Ireland", "Leeds United", "Denmark", "Liverpool", "Sweden", "Manchester City", "Norway", "Newcastle United", "Finland", "Nottingham Forest", "Iceland", "Sunderland", "Switzerland", "Tottenham Hotspur", "Greece", "Brazil", "Argentina", "Canada", "Mexico", "Japan", "South Korea", "Australia", "New Zealand", "South Africa", "Jamaica"]);
+export const LEVEL_ORDER=Object.freeze(["Manchester United", "Tottenham Hotspur", "Nottingham Forest", "Liverpool", "Crystal Palace", "Sunderland", "Newcastle United", "AFC Bournemouth", "Leeds United", "Argentina", "Australia", "Belgium", "Brazil", "Canada", "Denmark", "England", "Finland", "France", "Germany", "Greece", "Iceland", "Ireland", "Italy", "Jamaica", "Japan", "Mexico", "Netherlands", "New Zealand", "Norway", "Portugal", "Scotland", "South Africa", "South Korea", "Spain", "Sweden", "Switzerland", "United Kingdom", "United States", "Wales", "Fulham", "Coventry City", "Ipswich Town", "Arsenal", "Aston Villa", "Everton", "Hull City", "Brentford", "Brighton & Hove Albion", "Chelsea", "Manchester City"]);
 export const POWERS=Object.freeze([
  ['wide','W','Wide paddle','A wider paddle for 20 seconds.','#54d9a1'],
  ['life','+','Extra life','Adds one life, up to nine.','#fc7baa'],
@@ -16,8 +24,21 @@ export const POWERS=Object.freeze([
 ].map(([id,code,name,description,color])=>Object.freeze({id,code,name,description,color})));
 const chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
 export const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-export function normaliseSave(v){return {version:1,unlocked:clamp(Number.isInteger(v?.unlocked)?v.unlocked:1,1,50),best:clamp(Number.isFinite(v?.best)?Math.floor(v.best):0,0,999999999),completed:!!v?.completed}}
-export function recordResult(save,g){const s=normaliseSave(save);s.best=Math.max(s.best,g.score);if(g.phase==='won'){s.unlocked=Math.max(s.unlocked,Math.min(50,g.level.id+1));if(g.level.id===50)s.completed=true}return s}
+export function normaliseSave(v){
+ const unlocked=clamp(Number.isInteger(v?.unlocked)?v.unlocked:1,1,50);
+ let names;
+ if(v?.version>=2&&Array.isArray(v.unlockedNames))names=v.unlockedNames.filter(n=>LEVEL_ORDER.includes(n));
+ else names=OLD_LEVEL_ORDER.slice(0,unlocked); // v1 migration; idempotent once saved as v2
+ if(!names.includes(LEVEL_ORDER[0]))names=[LEVEL_ORDER[0],...names];
+ const currentName=LEVEL_ORDER.includes(v?.currentName)?v.currentName:(v?.version>=2?LEVEL_ORDER[unlocked-1]:OLD_LEVEL_ORDER[unlocked-1]);
+ if(!names.includes(currentName))names.push(currentName);
+ return {version:2,unlocked,best:clamp(Number.isFinite(v?.best)?Math.floor(v.best):0,0,999999999),completed:!!v?.completed,unlockedNames:[...new Set(names)],currentName};
+}
+// Playable if within the unlocked count in the new order OR specifically
+// earned under the old order (identity and access both preserved).
+export function isUnlocked(save,level){const s=normaliseSave(save);return level.id<=s.unlocked||s.unlockedNames.includes(level.name)}
+export function mergeSaves(a,b){const x=normaliseSave(a),y=normaliseSave(b);return normaliseSave({version:2,unlocked:Math.max(x.unlocked,y.unlocked),best:Math.max(x.best,y.best),completed:x.completed||y.completed,unlockedNames:[...x.unlockedNames,...y.unlockedNames],currentName:x.currentName})}
+export function recordResult(save,g){const s=normaliseSave(save);s.best=Math.max(s.best,g.score);if(LEVEL_ORDER.includes(g.level.name)){s.currentName=g.level.name;if(!s.unlockedNames.includes(g.level.name))s.unlockedNames.push(g.level.name)}if(g.phase==='won'){s.unlocked=Math.max(s.unlocked,Math.min(50,g.level.id+1));const next=LEVEL_ORDER[g.level.id];if(next){if(!s.unlockedNames.includes(next))s.unlockedNames.push(next);s.currentName=next}if(g.level.id===50)s.completed=true}return s}
 function armoured(level,x,y){
  if(level.id<6)return false;
  const density=Math.max(5,15-Math.floor(level.id/5));
@@ -61,7 +82,7 @@ export function progress(g){
  const target=g.clearTarget??Math.max(1,Math.ceil(total*CLEAR_FRACTION));
  return {total,cleared,target,percent:Math.floor(cleared/total*100),
   targetPercent:Math.round(CLEAR_FRACTION*100),toClear:Math.max(0,target-cleared),
-  endgame:target-cleared<=ENDGAME_BRICKS&&target-cleared>0};
+  endgame:target-cleared<=endgameWindow(total)&&target-cleared>0,endgameWindow:endgameWindow(total)};
 }
 function aimVelocity(g,ball){
  // Launch angle follows where the ball sits on the paddle and how fast
@@ -126,9 +147,15 @@ export function tick(g,seconds,{direction=0,shoot=false}={}){
    g.sinceBrick+=dt;
    if(g.sinceBrick>=STALL_SECONDS){g.sinceBrick=0;
     const targets=g.bricks.filter(b=>!b.solid&&b.hp>0);
-    for(const b of g.balls){if(b.attached||!targets.length)continue;
-     let nearest=targets[0],best=Infinity;
-     for(const t of targets){const d=(t.x-b.x)**2+(t.y-b.y)**2;if(d<best){best=d;nearest=t}}
+    const steel=g.bricks.filter(b=>b.solid&&b.hp>0);
+    const blocked=(b,t)=>{for(let i=1;i<10;i++){const x=b.x+(t.x+7-b.x)*i/10,y=b.y+(t.y+7-b.y)*i/10;if(steel.some(st=>x>=st.x&&x<=st.x+st.w&&y>=st.y&&y<=st.y+st.h))return true}return false};
+    // Nudge ONE ball only (free ball nearest a reachable brick); the reset
+    // timer is the cooldown. Never steer the whole multi-ball set.
+    let pick=null;
+    for(const b of g.balls){if(b.attached)continue;
+     for(const t of targets){const d=(t.x-b.x)**2+(t.y-b.y)**2+(blocked(b,t)?1e9:0);
+      if(!pick||d<pick.d)pick={b,t,d}}}
+    if(pick){const b=pick.b,nearest=pick.t;
      const want=Math.atan2(nearest.y+7-b.y,nearest.x+7-b.x);
      let turn=want-Math.atan2(b.vy,b.vx);
      while(turn>Math.PI)turn-=Math.PI*2;while(turn<-Math.PI)turn+=Math.PI*2;

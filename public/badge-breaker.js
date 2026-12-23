@@ -1,5 +1,5 @@
 const asset=name=>{const u=new URL(name,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
-const {WIDTH,HEIGHT,PADDLE_Y,SAVE_KEY,POWERS,createGame,tick,launch,fire,move,normaliseSave,recordResult,progress}=await import(asset('badge-breaker-model.mjs'));
+const {WIDTH,HEIGHT,PADDLE_Y,SAVE_KEY,POWERS,createGame,tick,launch,fire,move,normaliseSave,recordResult,progress,isUnlocked,mergeSaves}=await import(asset('badge-breaker-model.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('badge-breaker.css');document.head.appendChild(css);
 let levels=[],save=normaliseSave(),storageNote='',active=false,mode='menu',game=null,page=0,frame=0,last=0,shoot=false,left=false,right=false,pausedFrom='playing';
 let particles=[],combo=0,comboAt=0,audioCtx=null,masterGain=null,muted=false;
@@ -8,7 +8,7 @@ function ensureAudio(){
  if(muted)return null;
  try{
   const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return null;
-  if(!audioCtx){audioCtx=new Context();masterGain=audioCtx.createGain();masterGain.gain.value=.35;masterGain.connect(audioCtx.destination)}
+  if(!audioCtx){audioCtx=new Context();masterGain=audioCtx.createGain();masterGain.gain.value=.25;const comp=audioCtx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=12;masterGain.connect(comp);comp.connect(audioCtx.destination)}
   if(audioCtx.state==='suspended')audioCtx.resume();
   return audioCtx;
  }catch{return null}
@@ -29,8 +29,8 @@ function brickSound(){
  tone(320*Math.pow(2,combo/12),{dur:.06,gain:.32});
 }
 function powerSound(){[523,659,784].forEach((f,i)=>tone(f,{dur:.1,type:'triangle',gain:.4,delay:i*.07}))}
-function spawnParticles(x,y,color,n=8){
- for(let i=0;i<n&&particles.length<240;i++){
+function spawnParticles(x,y,color,n=4){
+ for(let i=0;i<n&&particles.length<160;i++){
   const a=Math.random()*Math.PI*2,v=40+Math.random()*130;
   particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,life:.45+Math.random()*.3,color});
  }
@@ -57,26 +57,27 @@ async function loadLevels(){
  catch{$('[data-bb="start"]').disabled=false;$('[data-bb="start"]').textContent='RETRY LOADING LEVELS';$('.bb-storage').textContent='The level pack could not load. Please try again.'}
 }
 function renderMenu(){
- $('[data-bb="start"]').disabled=!levels.length;$('[data-bb="start"]').textContent=`PLAY LEVEL ${save.unlocked} →`;
+ $('[data-bb="start"]').disabled=!levels.length;$('[data-bb="start"]').textContent=`PLAY ${save.currentName.toUpperCase()} →`;
  $('.bb-record').textContent=`BEST SCORE ${save.best.toLocaleString()} · ${save.unlocked} / 50 LEVELS UNLOCKED${save.completed?' · TOUR COMPLETE':''}`;
  $('.bb-range').textContent=`${page*10+1}–${page*10+10}`;
  $('[data-bb="prev"]').disabled=page===0;$('[data-bb="page"]').disabled=page===4;
- $('.bb-levels').innerHTML=levels.slice(page*10,page*10+10).map(l=>`<button class="bb-level" data-level="${l.id}" ${l.id>save.unlocked?'disabled':''}><img loading="lazy" src="${asset('ballistic-art/'+l.file)}" alt=""><b>${String(l.id).padStart(2,'0')} / ${l.name}</b><small>${l.id>save.unlocked?'LOCKED':l.kind.toUpperCase()+' · '+l.rows.join('').replaceAll('.','').length+' BRICKS · PLAY →'}</small></button>`).join('');
+ $('.bb-levels').innerHTML=levels.slice(page*10,page*10+10).map(l=>`<button class="bb-level" data-level="${l.id}" ${isUnlocked(save,l)?'':'disabled'}><img loading="lazy" src="${asset('ballistic-art/'+l.file)}" alt=""><b>${String(l.id).padStart(2,'0')} / ${l.name}</b><small>${!isUnlocked(save,l)?'LOCKED':l.kind.toUpperCase()+' · '+l.rows.join('').replaceAll('.','').length+' BRICKS · PLAY →'}</small></button>`).join('');
  $('.bb-storage').textContent=storageNote;
 }
 function stop(){cancelAnimationFrame(frame);frame=0;last=0;shoot=left=right=false}
-function showMenu(){stop();mode='menu';$('.bb-menu').hidden=false;$('.bb-play').hidden=true;overlay.hidden=true;page=Math.floor((save.unlocked-1)/10);renderMenu()}
-function begin(id,carry){if(!levels[id-1]||id>save.unlocked)return;stop();game=createGame(levels[id-1],carry);mode='play';$('.bb-menu').hidden=true;$('.bb-play').hidden=false;overlay.hidden=true;particles=[];combo=0;renderSound();$('.bb-level-title').textContent=`${String(id).padStart(2,'0')} / ${game.level.name}`;$('.bb-toast').textContent='Launch when ready';canvas.focus({preventScroll:true});draw();frame=requestAnimationFrame(loop)}
-function persist(){save=recordResult(save,game);try{const previous=normaliseSave(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'));save.best=Math.max(save.best,previous.best);save.unlocked=Math.max(save.unlocked,previous.unlocked);save.completed||=previous.completed;localStorage.setItem(SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
+function showMenu(){stop();mode='menu';$('.bb-menu').hidden=false;$('.bb-play').hidden=true;overlay.hidden=true;page=Math.floor(Math.max(0,levels.findIndex(l=>l.name===save.currentName))/10);renderMenu()}
+function begin(id,carry){if(!levels[id-1]||!isUnlocked(save,levels[id-1]))return;save.currentName=levels[id-1].name;stop();game=createGame(levels[id-1],carry);mode='play';$('.bb-menu').hidden=true;$('.bb-play').hidden=false;overlay.hidden=true;particles=[];combo=0;renderSound();$('.bb-level-title').textContent=`${String(id).padStart(2,'0')} / ${game.level.name}`;$('.bb-toast').textContent='Launch when ready';canvas.focus({preventScroll:true});draw();frame=requestAnimationFrame(loop)}
+function persist(){save=recordResult(save,game);try{save=mergeSaves(save,JSON.parse(localStorage.getItem(SAVE_KEY)||'null'));localStorage.setItem(SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function dialog(title,copy,buttons){stop();$('#bb-dialog-title').textContent=title;$('.bb-dialog-copy').textContent=copy;$('.bb-dialog-actions').innerHTML=buttons.map(([id,label])=>`<button class="bb-btn primary" data-bb="${id}">${label}</button>`).join('');overlay.hidden=false;$('.bb-dialog-actions button').focus({preventScroll:true})}
 function pause(){if(mode!=='play'||!['ready','playing'].includes(game.phase))return;pausedFrom=game.phase;game.phase='paused';dialog('PAUSED','Your court will wait right here.',[['resume','RESUME'],['menu','LEVEL SELECT']])}
 function loop(t){
  if(!active||panel.classList.contains('hide')||mode!=='play')return stop();
  const dt=last?(t-last)/1000:0;last=t;if(dt>.25){pause();return}
  tick(game,dt,{direction:Number(right)-Number(left),shoot});
+ let brickHits=0;
  for(const event of game.events.splice(0)){
   if(event&&typeof event==='object'&&event.type==='brick'){
-   brickSound();if(event.broken)spawnParticles(event.x,event.y,event.color);
+   brickHits++;if(event.broken)spawnParticles(event.x,event.y,event.color);
   }
   else if(typeof event==='string'&&event.startsWith('power:')){
    $('.bb-toast').textContent=POWERS.find(p=>p.id===event.slice(6)).name+'!';powerSound();
@@ -92,6 +93,7 @@ function loop(t){
   else if(event==='win')[523,659,784,1047].forEach((f,i)=>tone(f,{dur:.16,type:'triangle',gain:.4,delay:i*.1}));
  }
  for(const pt of particles){pt.life-=dt;pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.vy+=320*dt}
+ if(brickHits)brickSound(); // one batched blip per frame, however many bricks broke
  particles=particles.filter(pt=>pt.life>0);
  draw();
  if(game.phase==='won'){persist();dialog(game.level.id===50?'WORLD TOUR COMPLETE!':'LEVEL CLEARED!',`${game.level.name} cleared. Score: ${game.score.toLocaleString()}.`,game.level.id===50?[['menu','BACK TO LEVELS']]:[['next','NEXT LEVEL →'],['menu','LEVEL SELECT']]);return}
@@ -105,7 +107,7 @@ function paint(c,g,full=true){
  c.fillStyle='#142336';c.fillRect(0,0,12,HEIGHT);c.fillRect(WIDTH-12,0,12,HEIGHT);c.fillRect(0,0,WIDTH,12);
  const prog=full?progress(g):null;
  for(const b of g.bricks)if(b.hp>0){brick(c,b);
-  if(prog?.endgame&&!b.solid){c.strokeStyle=`rgba(255,230,120,${.55+.45*Math.sin(performance.now()/160)})`;c.lineWidth=2;c.strokeRect(b.x-1,b.y-1,b.w+2,b.h+2)}}
+  if(prog?.endgame&&!b.solid){c.strokeStyle='#fff3b0';c.lineWidth=3;c.strokeRect(b.x-1,b.y-1,b.w+2,b.h+2)}}
  if(!full)return;
  c.fillStyle='#0e2341';c.fillRect(12,16,WIDTH-24,35);c.font='bold 15px monospace';c.textAlign='left';c.fillStyle='#b7ffee';c.fillText('ROUND '+g.level.id+' / 50',24,39);c.textAlign='right';c.fillStyle='#ffe485';c.fillText(g.score.toLocaleString()+' PTS · '+prog.percent+'%/'+prog.targetPercent+'%',WIDTH-24,39);
  c.fillStyle='#182944';c.fillRect(g.paddle-g.width/2-3,PADDLE_Y-3,g.width+6,18);c.fillStyle='#d3d7d5';c.fillRect(g.paddle-g.width/2,PADDLE_Y,g.width,12);c.fillStyle=g.effects.laser?'#ff574f':'#45e2c3';c.fillRect(g.paddle-g.width/2,PADDLE_Y,10,12);c.fillRect(g.paddle+g.width/2-10,PADDLE_Y,10,12);c.fillStyle='#fff';c.fillRect(g.paddle-g.width/2+10,PADDLE_Y,g.width-20,2);
@@ -117,11 +119,11 @@ function paint(c,g,full=true){
  if(g.phase==='ready'){c.fillStyle='#132237e8';c.fillRect(98,585,380,43);c.textAlign='center';c.fillStyle='#fff';c.font='bold 15px monospace';c.fillText('TAP / SPACE TO LAUNCH · DRAG TO AIM',WIDTH/2,612)}
 }
 function draw(){paint(ctx,game);$('.bb-score').textContent=game.score.toLocaleString();$('.bb-lives').textContent=game.lives;$('.bb-remaining').textContent=game.remaining;const prog=progress(game);$('.bb-progress').textContent=prog.percent+'% / '+prog.targetPercent+'% ('+prog.toClear+' to go)';$('.bb-best').textContent='BEST SCORE: '+Math.max(save.best,game.score).toLocaleString();$('.bb-active').textContent=Object.entries(game.effects).map(([id,t])=>POWERS.find(p=>p.id===id).name+' '+Math.ceil(t)+'s').concat(game.two?['Two Ball: active']:[]).join(' · ')}
-function renderSound(){const b=$('[data-bb="sound"]');if(b)b.textContent=muted?'SOUND: OFF':'SOUND: ON'}
+function renderSound(){const b=$('[data-bb="sound"]');if(b)b.textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
 function act(id){
- if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}if(!muted)ensureAudio();renderSound();return}
+ if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound();return}
  if(id==='home'){if(game&&mode==='play')persist();stop();active=false;window.show('home');card.focus()}
- else if(id==='start'){if(!levels.length)loadLevels();else begin(save.unlocked)}
+ else if(id==='start'){if(!levels.length)loadLevels();else begin(Math.max(1,levels.findIndex(l=>l.name===save.currentName)+1)||save.unlocked)}
  else if(id==='menu'){if(game)persist();showMenu()}
  else if(id==='prev'||id==='page'){page=Math.max(0,Math.min(4,page+(id==='prev'?-1:1)));renderMenu()}
  else if(id==='help'){$('.bb-help').open=true;$('.bb-help').scrollIntoView({behavior:'smooth'})}
@@ -154,7 +156,7 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointerup',e=>{
  shoot=false;
  if(drag&&e.pointerId===drag.id&&mode==='play'&&overlay.hidden){
-  const tap=performance.now()-drag.at<350&&drag.moved<12;
+  drag.moved=Math.max(drag.moved,Math.hypot(e.clientX-drag.x,e.clientY-drag.y));const tap=performance.now()-drag.at<500&&drag.moved<=14;
   if(tap)launch(game);
  }
  drag=null;

@@ -61,7 +61,7 @@ test('last-ball loss consumes one life, clears power-ups, and ends at zero lives
 test('clear ignores steel bumpers, awards bonus once, unlocks next level and caps at 50',()=>{
  const g=simple();g.bricks=[{x:100,y:100,w:14,h:14,hp:Infinity,solid:true,color:'#888'}];g.remaining=0;
  tick(g,.01);assert.equal(g.phase,'won');assert.equal(g.score,1100);tick(g,.1);assert.equal(g.score,1100);
- assert.deepEqual(recordResult(null,g),{version:1,unlocked:2,best:1100,completed:false});
+ const rec=recordResult(null,g);assert.equal(rec.version,2);assert.equal(rec.unlocked,2);assert.equal(rec.best,1100);assert.equal(rec.completed,false);
  assert.equal(recordResult(null,{...g,level:{id:50}}).completed,true);assert.equal(recordResult(null,{...g,level:{id:50}}).unlocked,50);
  assert.equal(recordResult(null,{...g,phase:'over',level:{id:20}}).unlocked,1);
  assert.equal(normaliseSave({unlocked:999,best:NaN}).unlocked,50);
