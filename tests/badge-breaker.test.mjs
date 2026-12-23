@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createGame,bricksFor,tick,launch,move,fire,applyPower,POWERS,normaliseSave,recordResult,WIDTH,HEIGHT,PADDLE_Y} from '../public/badge-breaker-model.mjs';
 const levels=JSON.parse(readFileSync(new URL('../public/ballistic-levels.json',import.meta.url),'utf8'));
-const simple=()=>{const g=createGame(levels[0]);g.bricks=[{x:250,y:250,w:40,h:15,color:'#f00',hp:1,solid:false},{x:400,y:100,w:20,h:15,color:'#fff',hp:1,solid:false}];g.remaining=2;launch(g);return g};
+const simple=()=>{const g=createGame(levels[0]);g.bricks=[{x:250,y:250,w:40,h:15,color:'#f00',hp:1,solid:false},{x:400,y:100,w:20,h:15,color:'#fff',hp:1,solid:false}];g.total=2;g.remaining=2;g.clearTarget=2;g.endgameDrop=true;launch(g);return g};
 test('50 distinct sourced layouts, Manchester United first, 20 crests and 30 flags',()=>{
  assert.equal(levels.length,50);assert.equal(levels[0].name,'Manchester United');
  assert.equal(levels.filter(l=>l.kind==='Club crest').length,20);assert.equal(levels.filter(l=>l.kind==='National flag').length,30);
@@ -61,7 +61,7 @@ test('last-ball loss consumes one life, clears power-ups, and ends at zero lives
 test('clear ignores steel bumpers, awards bonus once, unlocks next level and caps at 50',()=>{
  const g=simple();g.bricks=[{x:100,y:100,w:14,h:14,hp:Infinity,solid:true,color:'#888'}];g.remaining=0;
  tick(g,.01);assert.equal(g.phase,'won');assert.equal(g.score,1100);tick(g,.1);assert.equal(g.score,1100);
- assert.deepEqual(recordResult(null,g),{version:1,unlocked:2,best:1100,completed:false});
+ const rec=recordResult(null,g);assert.equal(rec.version,2);assert.equal(rec.unlocked,2);assert.equal(rec.best,1100);assert.equal(rec.completed,false);
  assert.equal(recordResult(null,{...g,level:{id:50}}).completed,true);assert.equal(recordResult(null,{...g,level:{id:50}}).unlocked,50);
  assert.equal(recordResult(null,{...g,phase:'over',level:{id:20}}).unlocked,1);
  assert.equal(normaliseSave({unlocked:999,best:NaN}).unlocked,50);
