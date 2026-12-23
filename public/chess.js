@@ -128,6 +128,7 @@ function renderSound() {
   const label = muted ? 'SOUND (ALL GAMES): OFF' : 'SOUND (ALL GAMES): ON';
   $('[data-kg="sound"]').textContent = label; $('[data-kg="sound2"]').textContent = label;
 }
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 function renderMenu() {
   const ai = save.ai;
   $('.kg-record').textContent = `🏆 HALL OF FAME · Games ${save.games} · PvP Heroes ${save.pvp.heroes} — ${save.pvp.villains} Villains (${save.pvp.draws} draws) · vs AI Easy ${ai.easy.w}W/${ai.easy.l}L/${ai.easy.d}D · Medium ${ai.medium.w}W/${ai.medium.l}L/${ai.medium.d}D · Hard ${ai.hard.w}W/${ai.hard.l}L/${ai.hard.d}D`;
@@ -354,6 +355,7 @@ panel.addEventListener('click', e => {
   else if (id === 'new') { $('.kg-play').hidden = true; $('.kg-menu').hidden = false; review = null; renderMenu(); }
   else if (id === 'sound' || id === 'sound2') {
     muted = !muted; try { localStorage.setItem('jd-sound-muted', String(muted)); } catch {}
+    document.dispatchEvent(new CustomEvent('jd:sound-muted', { detail: muted }));
     renderSound(); if (!muted) moveSound();
   }
   else if (id === 'undo') undo();

@@ -120,8 +120,9 @@ function paint(c,g,full=true){
 }
 function draw(){paint(ctx,game);$('.bb-score').textContent=game.score.toLocaleString();$('.bb-lives').textContent=game.lives;$('.bb-remaining').textContent=game.remaining;const prog=progress(game);$('.bb-progress').textContent=prog.percent+'% / '+prog.targetPercent+'% ('+prog.toClear+' to go)';$('.bb-best').textContent='BEST SCORE: '+Math.max(save.best,game.score).toLocaleString();$('.bb-active').textContent=Object.entries(game.effects).map(([id,t])=>POWERS.find(p=>p.id===id).name+' '+Math.ceil(t)+'s').concat(game.two?['Two Ball: active']:[]).join(' · ')}
 function renderSound(){const b=$('[data-bb="sound"]');if(b)b.textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 function act(id){
- if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound();return}
+ if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound();return}
  if(id==='home'){if(game&&mode==='play')persist();stop();active=false;window.show('home');card.focus()}
  else if(id==='start'){if(!levels.length)loadLevels();else begin(Math.max(1,levels.findIndex(l=>l.name===save.currentName)+1)||save.unlocked)}
  else if(id==='menu'){if(game)persist();showMenu()}

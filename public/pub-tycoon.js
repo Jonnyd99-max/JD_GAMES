@@ -77,6 +77,7 @@ function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save));sav
  catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 persist(); // checkpoint offline credit once, before any second tab
 function renderSound(){$('[data-pub="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 const patrons=['🧔','👩','🧑','👴','👱‍♀️','🧕','👨','👵'];
 function renderScene(){
  const heads=Math.min(8,2+Object.values(save.staff).reduce((a,b)=>a+b,0));
@@ -225,7 +226,7 @@ panel.addEventListener('click',e=>{
  }
  const id=e.target.closest('[data-pub]')?.dataset.pub;
  if(id==='home'){stop();window.show('home')}
- else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
+ else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
  else if(id==='serve'){
   const v=M.tapServe(save);clink();floater('+'+M.fmt(v));

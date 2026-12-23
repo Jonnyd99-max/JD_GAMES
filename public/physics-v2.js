@@ -132,6 +132,11 @@
     .key-hints{display:none!important}
   }`;
   // Keep dealership assets on the same base path and deployment version as this game.
+  const homeScript=document.createElement('script');
+  const homeUrl=new URL('home.js',document.currentScript.src);
+  homeUrl.search=new URL(document.currentScript.src).search;
+  homeScript.type='module';homeScript.src=homeUrl.href;
+  document.head.appendChild(homeScript);
   const dealershipScript=document.createElement('script');
   const dealershipUrl=new URL('./dealership.js',document.currentScript.src);
   dealershipUrl.search=new URL(document.currentScript.src).search;

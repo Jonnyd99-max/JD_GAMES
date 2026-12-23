@@ -86,6 +86,7 @@ card.onclick=()=>{window.showMenu();active=true;window.show('pool');showMenu()};
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function refreshSave(){try{const raw=localStorage.getItem(M.SAVE_KEY);if(raw)save=M.normaliseSave(JSON.parse(raw))}catch{}}
 function renderSound(){$('[data-pl="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 let runCue=null;const equippedCue=()=>runCue||M.cueById(save.equippedCue);
 function renderMenu(){
  const st=save.stats,cue=equippedCue();
@@ -533,7 +534,7 @@ panel.addEventListener('click',e=>{
  const id=btn.dataset.pl;
  if(id==='home'){if(mode==='smash'&&smash&&!smash.finished&&phase!=='anim')endSmash(true);stopTimers();clearInterval(smashTimer);active=false;phase='idle';runCue=null;window.show('home');card.focus({preventScroll:true})}
  else if(id==='menu'){overlay.hidden=true;showMenu()}
- else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
+ else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
  else if(id==='shoot')shoot();
  else if(id==='aim-left'){aimAngle-=M.fineAimStep(equippedCue());draw()}

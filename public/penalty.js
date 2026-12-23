@@ -76,6 +76,7 @@ card.onclick=()=>{window.showMenu();active=true;window.show('penalty');showMenu(
 
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function renderSound(){$('[data-pen="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 function renderMenu(){
  $('.pen-record').textContent=`🏆 CUPS ${save.trophies} · KEEPERS BEATEN ${save.beaten}/8 · GOALS ${save.goals} · BEST STREAK ${save.bestStreak} · WON ${save.wins}/${save.matches}`;
  $('.pen-ladder').innerHTML=KEEPERS.map((k,i)=>{
@@ -393,7 +394,7 @@ function act(id){
  else if(id==='menu')showMenu();
  else if(id==='retry')begin(match.keeperIndex);
  else if(id==='next')begin(Math.min(KEEPERS.length-1,match.keeperIndex+1));
- else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
+ else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
 }
 panel.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;

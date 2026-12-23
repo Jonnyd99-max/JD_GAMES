@@ -1,0 +1,139 @@
+// JD Games landing hub: catalogue + honest progress derived from each game's
+// existing local save. Pure and read-only — this module never writes a save.
+export const HOME_SAVE_KEY = 'jd-home-v1';
+export const SOUND_KEY = 'jd-sound-muted';
+
+export const GAMES = [
+  { id: 'drag-racer', slot: 1, cardId: null, title: 'Drag Racer', category: 'racing',
+    hook: 'Build, tune, burnout and race.', saveKey: 'jd-garage-v1', isNew: false },
+  { id: 'flappy-king', slot: 2, cardId: 'flappy-king-card', title: 'Flappy King', category: 'arcade',
+    hook: 'Flap through the kingdom.', saveKey: 'jd-flappy-king-v1', isNew: false },
+  { id: 'badge-breaker', slot: 3, cardId: 'badge-breaker-card', title: 'Badge Breaker', category: 'arcade',
+    hook: 'Smash 50 crests and flags.', saveKey: 'jd-badge-breaker-v1', isNew: false },
+  { id: 'penalty', slot: 4, cardId: 'penalty-card', title: 'United Penalties', category: 'sport',
+    hook: 'Beat 8 keepers, win the cup.', saveKey: 'jd-penalty-v1', isNew: false },
+  { id: 'pub-tycoon', slot: 5, cardId: 'pub-card', title: 'Pub Tycoon', category: 'idle',
+    hook: 'Serve, hire and expand the JD Arms.', saveKey: 'jd-pub-v1', isNew: true },
+  { id: 'darts', slot: 6, cardId: 'darts-card', title: 'Darts 501', category: 'sport',
+    hook: 'Ally Pally ladder, double out.', saveKey: 'jd-darts-v1', isNew: true },
+  { id: 'pool', slot: 7, cardId: 'pool-card', title: 'Pool', category: 'sport',
+    hook: 'Smash Prize, cue shop, club ladder.', saveKey: 'jd-pool-v1', isNew: true },
+  { id: 'kings-game', slot: 8, cardId: 'kings-game-card', title: "The King's Game", category: 'strategy',
+    hook: 'Heroes vs Villains chess + review.', saveKey: 'jd-kings-game-v1', isNew: true },
+];
+
+export const CATEGORIES = [
+  { id: 'all', label: 'All games' },
+  { id: 'sport', label: 'Sport' },
+  { id: 'arcade', label: 'Arcade' },
+  { id: 'strategy', label: 'Strategy' },
+  { id: 'idle', label: 'Idle' },
+  { id: 'racing', label: 'Racing' },
+  { id: 'new', label: 'New' },
+];
+
+const num = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+const fmt = v => num(v).toLocaleString('en-GB');
+const money = v => '£' + fmt(v);
+
+// Each entry: progress label for the card, a 0..1 completion fraction used to
+// pick a sensible Continue game, wins contributed to the hub total, and
+// whether this game counts as "championed" for the champions stat.
+function progressFor(id, s) {
+  const save = s && typeof s === 'object' ? s : {};
+  switch (id) {
+    case 'drag-racer': {
+      const wins = Array.isArray(save.championship?.wins) ? save.championship.wins.length : 0;
+      const titles = num(save.tournament?.titles);
+      const credits = num(save.credits);
+      const label = titles ? `${titles} tournament title${titles === 1 ? '' : 's'}`
+        : wins ? `${wins} championship win${wins === 1 ? '' : 's'}`
+        : credits ? `${fmt(credits)} credits` : 'Your first quarter mile awaits';
+      return { label, fraction: Math.min(1, wins / 25), wins: wins + titles, champion: titles > 0,
+        detail: save.tournament?.active ? 'Tournament bracket in progress' : `${fmt(credits)} credits in the garage` };
+    }
+    case 'flappy-king': {
+      const done = Array.isArray(save.completed) ? save.completed.length : 0;
+      const highest = Math.max(1, num(save.highestLevel) || 1);
+      return { label: done ? `Level ${Math.min(10, done + 1)} · ${done}/10 rescued` : `Best: level ${highest}`,
+        fraction: done / 10, wins: done, champion: done >= 10,
+        detail: `${done} of 10 kingdoms rescued` };
+    }
+    case 'badge-breaker': {
+      const unlocked = Math.max(1, Math.min(50, num(save.unlocked) || 1));
+      const best = num(save.best);
+      return { label: save.completed ? 'All 50 badges smashed' : `Level ${unlocked}/50${best ? ` · Best ${fmt(best)}` : ''}`,
+        fraction: (unlocked - 1) / 49, wins: unlocked - 1, champion: !!save.completed,
+        detail: best ? `Best score ${fmt(best)}` : '50 crests and flags to smash' };
+    }
+    case 'penalty': {
+      const beaten = Math.min(8, num(save.beaten));
+      return { label: beaten >= 8 ? 'Cup winner 🏆' : `Keeper ${beaten + 1} of 8`,
+        fraction: beaten / 8, wins: num(save.wins), champion: beaten >= 8 || num(save.trophies) > 0,
+        detail: `${num(save.goals)} goals · best streak ${num(save.bestStreak)}` };
+    }
+    case 'pub-tycoon': {
+      const venues = Math.max(1, num(save.venues) || 1);
+      const stars = num(save.stars);
+      return { label: venues > 1 ? `Venue ${venues} · ${stars}★` : `${money(save.cash)} in the till`,
+        fraction: Math.min(1, num(save.runLifetime) / 600000), wins: venues - 1, champion: venues > 1,
+        detail: `${money(save.cash)} cash · ${fmt(save.serves)} drinks served` };
+    }
+    case 'darts': {
+      const unlocked = Math.min(7, num(save.unlocked));
+      const avg = save.stats?.darts ? (save.stats.points / save.stats.darts * 3) : 0;
+      return { label: save.champion ? 'Ally Pally champion 🏆' : `Rival ${unlocked + 1} of 8${avg ? ` · Avg ${avg.toFixed(1)}` : ''}`,
+        fraction: save.champion ? 1 : unlocked / 7, wins: num(save.stats?.wins), champion: !!save.champion,
+        detail: `${num(save.stats?.max180)}× 180 · best checkout ${num(save.stats?.bestCheckout) || '—'}` };
+    }
+    case 'pool': {
+      const unlocked = Math.min(7, num(save.unlocked));
+      const coins = num(save.coins);
+      return { label: save.champion ? 'Club champion 🏆' : `${fmt(coins)} coins · Rival ${unlocked + 1}/8`,
+        fraction: save.champion ? 1 : Math.max(unlocked / 7, Math.min(1, coins / 2200)),
+        wins: num(save.stats?.wins), champion: !!save.champion,
+        detail: `Best Smash ${fmt(save.smashBest?.score)} · ${fmt(coins)} coins` };
+    }
+    case 'kings-game': {
+      const aiWins = ['easy', 'medium', 'hard'].reduce((t, k) => t + num(save.ai?.[k]?.w), 0);
+      const games = num(save.games);
+      return { label: games ? `${games} game${games === 1 ? '' : 's'} · ${aiWins} AI win${aiWins === 1 ? '' : 's'}` : 'Heroes vs Villains await',
+        fraction: Math.min(1, aiWins / 10), wins: aiWins, champion: num(save.ai?.hard?.w) > 0,
+        detail: games ? `${games} battles fought` : 'PvP, AI and game review' };
+    }
+    default:
+      return { label: '', fraction: 0, wins: 0, champion: false, detail: '' };
+  }
+}
+
+// saves: { [gameId]: parsedSaveOrNull } — missing/corrupt saves read as fresh.
+export function hubState(saves = {}, home = {}) {
+  const games = GAMES.map(g => ({ ...g, ...progressFor(g.id, saves[g.id]) }));
+  const wins = games.reduce((t, g) => t + g.wins, 0);
+  const champions = games.filter(g => g.champion).length;
+  const streak = num(saves['drag-racer']?.economy?.streak);
+  // Continue: last played if known, else the game with most progress that
+  // isn't finished, else Pool (Smash) if it has coins, else Drag Racer.
+  let cont = games.find(g => g.id === home?.lastGame) || null;
+  if (!cont) {
+    const inProgress = games.filter(g => g.fraction > 0 && g.fraction < 1)
+      .sort((a, b) => b.fraction - a.fraction);
+    cont = inProgress[0] || games[0];
+  }
+  return { games, wins, champions, streak, continueGame: cont };
+}
+
+export function filterGames(games, query = '', category = 'all') {
+  const q = String(query).trim().toLowerCase();
+  return games.filter(g => {
+    if (category === 'new' && !g.isNew) return false;
+    if (category !== 'all' && category !== 'new' && g.category !== category) return false;
+    if (!q) return true;
+    return `${g.title} ${g.hook} ${g.category}`.toLowerCase().includes(q);
+  });
+}
+
+export function normaliseHome(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  return { lastGame: GAMES.some(g => g.id === s.lastGame) ? s.lastGame : null };
+}
