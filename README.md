@@ -52,8 +52,11 @@ mute, progress saved locally under `jd-pub-v1`.
 Ally Pally rivals (advertised 3-dart averages 52 up to 101, calibrated
 by simulation). Swipe up to throw with a live dotted guide showing
 predicted placement and spread — preview and release share one mapping,
-a smooth flick is near-exact and a wild swipe sprays. Tap the board to
-aim then THROW, or arrow keys + Space. Live checkout suggestions
+a smooth flick is tightest and a wild swipe sprays. Tap the board to
+aim and your hand sways around the target — more on darts two and three,
+aim resetting after each dart — so THROW is a timing shot; arrow keys +
+Space work the same way. Casual/Pro/Elite difficulty scales sway and
+spread (Pro default). Live checkout suggestions
 (including bogey-number warnings), bust rules, stats for average,
 180s, checkout percentage and best leg. Modern stage/crowd graphics,
 generated sound with the shared mute, progress saved locally under

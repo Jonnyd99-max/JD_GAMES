@@ -13,6 +13,8 @@
 .drt-menu h1 em{color:#f43f5e;font-style:normal;text-shadow:0 0 34px rgba(244,63,94,.55)}
 .drt-copy{color:#cbd5e1;line-height:1.55;max-width:640px;margin:12px auto}
 .drt-record{font-weight:800;color:#fde68a}
+.drt-difficulty{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:14px 0 2px}
+.drt-difficulty span{flex-basis:100%;color:#94a3b8;font-size:.84rem}
 .drt-ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
 .drt-rival-card{display:flex;flex-direction:column;gap:5px;text-align:left;padding:16px;border-radius:18px;
  background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03));

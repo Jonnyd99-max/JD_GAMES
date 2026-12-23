@@ -10,6 +10,18 @@ export const SEGMENTS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11
 export const RADII = { innerBull: 0.05, outerBull: 0.115, trebleIn: 0.55, trebleOut: 0.63, doubleIn: 0.91, doubleOut: 1 };
 export const BOGEY = [159, 162, 163, 165, 166, 168, 169];
 
+// Player difficulty. Tap-aim is a timing game: the release point sways
+// around the chosen aim (more on darts 2 and 3), and even a perfectly timed
+// throw has real spread, so parking on T20 and pressing THROW three times
+// no longer prints 180s. Swipe stays the skill shot, with a wider spread
+// than the original release.
+export const DIFFICULTIES = {
+  casual: { label: 'CASUAL', sway: [0.028, 0.038, 0.05], tapSigma: [0.034, 0.04, 0.048], swipeSigma: 0.82 },
+  pro: { label: 'PRO', sway: [0.042, 0.054, 0.07], tapSigma: [0.044, 0.05, 0.058], swipeSigma: 1 },
+  elite: { label: 'ELITE', sway: [0.055, 0.07, 0.09], tapSigma: [0.054, 0.062, 0.072], swipeSigma: 1.22 },
+};
+export const difficultyOf = name => DIFFICULTIES[name] || DIFFICULTIES.pro;
+
 export const RIVALS = [
   { name: 'Eddie Vale', nick: 'Steady Eddie', round: 'Round 1', avg: 52, sets: 2, colour: '#38bdf8', shirt: '#0c4a6e' },
   { name: 'Marco Ruiz', nick: 'The Matador', round: 'Round 2', avg: 60, sets: 2, colour: '#f87171', shirt: '#7f1d1d' },
@@ -124,18 +136,51 @@ export function aimLabel(remaining, dartsLeft = 3) {
 // Swipe -> predicted landing. dx/dyUp in px from swipe start, ms duration.
 // Preview and release share this mapping, so the guide never lies: the only
 // randomness at release is a small spread whose size the guide also shows.
-export function swipeToShot(dx, dyUp, ms) {
+export function swipeToShot(dx, dyUp, ms, difficulty = 'pro') {
   const x = clamp(dx / 165, -1.18, 1.18);
   const y = clamp((dyUp - 165) / 150, -1.18, 1.18);
   const speed = Math.hypot(dx, dyUp) / Math.max(40, ms); // px per ms
-  // Sweet spot: a smooth flick around 0.55-1.25 px/ms is near-exact.
+  // Sweet spot: a smooth flick around 0.55-1.25 px/ms is the tightest
+  // throw in the game, but still a real dart's spread (sigma 0.04 on Pro,
+  // roughly a two-in-three T20 rate from a perfectly placed guide), not a laser.
   let sigma;
-  if (speed < 0.55) sigma = 0.03 - speed * 0.02;
-  else if (speed <= 1.25) sigma = 0.011;
-  else sigma = 0.011 + (speed - 1.25) * 0.055;
-  sigma = clamp(sigma, 0.008, 0.09);
+  if (speed < 0.55) sigma = 0.058 - speed * 0.033;
+  else if (speed <= 1.25) sigma = 0.04;
+  else sigma = 0.04 + (speed - 1.25) * 0.06;
+  sigma = clamp(sigma * difficultyOf(difficulty).swipeSigma, 0.02, 0.13);
   const power = clamp(speed / 1.6, 0, 1);
   return { x, y, sigma, speed, power, sweet: speed >= 0.55 && speed <= 1.25 };
+}
+
+// Hand sway for tap/keyboard aim: a smooth two-frequency drift around the
+// chosen aim point. Amplitude grows across the visit, so dart 3 is the
+// hardest to time. Deterministic in time so the guide can show it live and
+// tests can simulate a player pressing THROW at a random moment.
+export function handSway(timeMs, dartIndex = 0, difficulty = 'pro') {
+  const amp = difficultyOf(difficulty).sway[clamp(Math.floor(dartIndex), 0, 2)];
+  const t = (Number.isFinite(timeMs) ? timeMs : 0) / 1000 + dartIndex * 1.37;
+  return {
+    x: Math.sin(t * 1.7) * amp + Math.sin(t * 3.9 + 1.3) * amp * 0.3,
+    y: Math.cos(t * 1.35 + 0.6) * amp * 0.78 + Math.sin(t * 3.3) * amp * 0.22,
+    amp,
+  };
+}
+
+// Tap-aim throw at a moment in time: release point = aim + current sway,
+// spread grows across the visit. `steady` marks the timing window where
+// the sway is near zero — that is the moment to press THROW.
+export function tapAimShot(aim, timeMs, dartIndex = 0, difficulty = 'pro') {
+  const d = difficultyOf(difficulty);
+  const idx = clamp(Math.floor(dartIndex), 0, 2);
+  const sway = handSway(timeMs, idx, difficulty);
+  const swayMag = Math.hypot(sway.x, sway.y);
+  return {
+    x: clamp(aim.x + sway.x, -1.18, 1.18),
+    y: clamp(aim.y + sway.y, -1.18, 1.18),
+    baseX: aim.x, baseY: aim.y, swayX: sway.x, swayY: sway.y, swayMag,
+    sigma: d.tapSigma[idx], dartIndex: idx,
+    steady: swayMag < 0.03, sweet: swayMag < 0.03,
+  };
 }
 
 function gauss(rng) {
@@ -226,6 +271,7 @@ export function normaliseSave(raw) {
   const num = (v, d = 0) => Number.isFinite(v) && v >= 0 ? v : d;
   const st = s.stats && typeof s.stats === 'object' ? s.stats : {};
   return {
+    difficulty: DIFFICULTIES[s.difficulty] ? s.difficulty : 'pro',
     unlocked: clamp(Math.floor(num(s.unlocked)), 0, RIVALS.length - 1),
     champion: s.champion === true,
     stats: {
