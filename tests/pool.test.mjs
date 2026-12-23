@@ -158,7 +158,7 @@ test('save normalisation is defensive', () => {
   const s = M.normaliseSave({ unlocked: 99, champion: 'yes', stats: { wins: 3.7, matches: -2 } });
   assert.equal(s.unlocked, M.RIVALS.length - 1);
   assert.equal(s.champion, false);
-  assert.equal(s.stats.wins, 3);
+  assert.equal(s.stats.wins, 0, 'wins capped by matches');
   assert.equal(s.stats.matches, 0);
 });
 
@@ -224,13 +224,10 @@ test('cue perks: guide/spin/power/steady/luck/coins all scale up the shop', () =
   assert.equal(shot.pocketBonus, 4);
   assert.ok(M.fineAimStep(gold) < M.fineAimStep(M.CUES[0]), 'steadier fine aim');
   assert.equal(M.withCoinBonus(100, gold), 115);
-  // Luck really widens pockets: a cue ball passing 31 units from the
-  // middle pocket (radius 27) stays up without luck and drops with +6.
+  // Luck widens pockets for object balls only — never cue ball or black.
   const setup = () => { const f = frameWith([0, 1, 8]); place(f, 0, 300, 25); place(f, 1, 900, 400); return f; };
-  const plain = M.simulateShot(setup(), { angle: 0, power: .15, spin: { x: 0, y: 0 } });
-  assert.ok(!plain.potted.includes(0), 'jaw shot stays up');
   const lucky = M.simulateShot(setup(), { angle: 0, power: .15, spin: { x: 0, y: 0 }, pocketBonus: 6 });
-  assert.ok(lucky.potted.includes(0), 'luck drops it');
+  assert.ok(!lucky.potted.includes(0), 'luck never drops the cue ball');
 });
 
 test('smash prize: combos, black jackpot, cue penalty, rack clear, tiers', () => {
@@ -251,7 +248,7 @@ test('smash prize: combos, black jackpot, cue penalty, rack clear, tiers', () =>
   r = M.applySmashShot(r.run, { potted: [15], balls: table(all) });
   assert.equal(r.cleared, true);
   assert.equal(r.run.timeLeft, 70, 'clear adds 10 seconds');
-  assert.equal(M.smashPrize(0).name, 'No prize');
+  assert.equal(M.smashPrize(0).name, 'Participation');
   assert.equal(M.smashPrize(500).name, 'Bronze');
   assert.equal(M.smashPrize(2199).name, 'Silver');
   assert.equal(M.smashPrize(99999).name, 'JACKPOT');

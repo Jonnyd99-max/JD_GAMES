@@ -28,7 +28,7 @@ export const UPGRADES=[
 ];
 export const EVENTS=[
  {id:'quiz',name:'Quiz Night',icon:'🧠',cost:250,duration:60,mult:3,cooldown:180,rep:2},
- {id:'karaoke',name:'Karaoke',icon:'🎙️',cost:1200,duration:60,mult:4,cooldown:300,rep:3},
+ {id:'karaoke',name:'Karaoke',icon:'🎙️',cost:700,duration:60,mult:4,cooldown:180,rep:5},
  {id:'sport',name:'Live Sport',icon:'⚽',cost:6000,duration:90,mult:5,cooldown:600,rep:4},
 ];
 const COST_GROWTH=1.16;
@@ -46,10 +46,10 @@ export function normaliseSave(raw,now=Date.now()){
  const s=createPub(now);if(!raw||typeof raw!=='object')return s;
  s.cash=num(raw.cash);s.lifetime=num(raw.lifetime);s.runLifetime=num(raw.runLifetime);
  s.serves=int(raw.serves);s.reputation=Math.min(100,num(raw.reputation,10));
- s.venues=Math.max(1,int(raw.venues,1));s.stars=int(raw.stars);
- for(const st of STAFF)s.staff[st.id]=int(raw.staff?.[st.id]);
+ s.venues=Math.min(1000,Math.max(1,int(raw.venues,1)));s.stars=Math.min(1000,int(raw.stars));
+ for(const st of STAFF)s.staff[st.id]=Math.min(10000,int(raw.staff?.[st.id]));
  s.drinks={lager:true};for(const d of DRINKS)if(raw.drinks?.[d.id])s.drinks[d.id]=true;
- s.stock={};for(const d of DRINKS)s.stock[d.id]=int(raw.stock?.[d.id],d.id==='lager'?60:0);
+ s.stock={};for(const d of DRINKS)s.stock[d.id]=Math.min(1e7,num(raw.stock?.[d.id],d.id==='lager'?60:0));
  s.upgrades={};for(const u of UPGRADES)if(raw.upgrades?.[u.id])s.upgrades[u.id]=true;
  if(raw.event&&EVENTS.some(e=>e.id===raw.event.id)&&num(raw.event.until)>now)
   s.event={id:raw.event.id,until:num(raw.event.until)};
@@ -64,7 +64,7 @@ export const upgradeMult=s=>UPGRADES.reduce((m,u)=>s.upgrades[u.id]?m*u.mult:m,1
 export const prestigeMult=s=>1+s.stars*.25;
 export const reputationMult=s=>1+s.reputation/100;
 export const eventMult=(s,now=Date.now())=>s.event&&s.event.until>now?(EVENTS.find(e=>e.id===s.event.id)?.mult||1):1;
-export const bestDrink=s=>[...DRINKS].reverse().find(d=>s.drinks[d.id])||DRINKS[0];
+export const bestDrink=s=>[...DRINKS].reverse().find(d=>s.drinks[d.id]&&(s.stock[d.id]||0)>0)||[...DRINKS].reverse().find(d=>s.drinks[d.id])||DRINKS[0];
 export const stockedDrinks=s=>DRINKS.filter(d=>s.drinks[d.id]&&(s.stock[d.id]||0)>0);
 // Out of stock on everything = trade at 25% (regulars nursing tap water).
 export const stockFactor=s=>stockedDrinks(s).length?1:.25;
@@ -75,10 +75,13 @@ export function incomePerSecond(s,now=Date.now()){
  const base=STAFF.reduce((sum,st)=>sum+(s.staff[st.id]||0)*st.rate,0);
  return base*upgradeMult(s)*prestigeMult(s)*reputationMult(s)*eventMult(s,now)*stockFactor(s);
 }
-function earn(s,amount){
+function earn(s,amount,{daily=true}={}){
  s.cash+=amount;s.lifetime+=amount;s.runLifetime+=amount;
- if(s.daily.date)s.daily.progress+=amount;
+ if(daily&&s.daily.date)s.daily.progress+=amount;
 }
+// Base idle rate without event/stock factors, for segmented accounting.
+const baseIps=s=>STAFF.reduce((sum,st)=>sum+(s.staff[st.id]||0)*st.rate,0)
+ *upgradeMult(s)*prestigeMult(s)*reputationMult(s);
 function consumeStock(s,units){
  // Drink the best-stocked unlocked line first; never below zero.
  let left=units;
@@ -91,23 +94,54 @@ export function tapServe(s,now=Date.now()){
  const value=tapValue(s,now);earn(s,value);s.serves++;consumeStock(s,1);
  return value;
 }
-// Advance idle income. Stock drains ~1 unit per £40 of idle sales so a
-// stocked cellar lasts a session, not forever.
+// Segmented advance: event expiry and stock exhaustion are honoured
+// inside the interval, so closing/backgrounding cannot earn full rate
+// on an empty cellar or an expired event. Stock drains 1 unit/£40 of
+// full-rate-equivalent sales at any rate.
+export function advance(s,seconds,{rate=1,startTime=Date.now(),daily=true}={}){
+ let left=Math.max(0,Number(seconds)||0),gained=0,stockUsed=0,throttled=false;
+ let cursor=startTime;
+ while(left>0){
+  const evActive=s.event&&s.event.until>cursor;
+  const evLeft=evActive?Math.max(0,(s.event.until-cursor)/1000):Infinity;
+  const stockTotal=DRINKS.reduce((a,d)=>a+(s.drinks[d.id]?(s.stock[d.id]||0):0),0);
+  const ips=baseIps(s)*(evActive?(EVENTS.find(e=>e.id===s.event.id)?.mult||1):1);
+  if(ips<=0)break;
+  if(stockTotal>0){
+   const secsToEmpty=stockTotal*40/(ips*rate||1);
+   const seg=Math.min(left,evLeft,secsToEmpty);
+   const g=ips*rate*seg;gained+=g;stockUsed+=g/40/rate;consumeStock(s,g/40/rate);
+   left-=seg;cursor+=seg*1000;
+   if(seg<=0)break;
+  }else{
+   throttled=true;
+   const seg=Math.min(left,evLeft);
+   gained+=ips*.05*rate*seg;left-=seg;cursor+=seg*1000;
+   if(seg<=0)break;
+  }
+  if(s.event&&s.event.until<=cursor)s.event=null;
+ }
+ if(gained>0)earn(s,gained,{daily});
+ return {gained,stockUsed,throttled};
+}
 export function tick(s,seconds,now=Date.now()){
- const dt=Math.max(0,Math.min(Number(seconds)||0,3600));
- const gained=incomePerSecond(s,now)*dt;
- if(gained>0){earn(s,gained);consumeStock(s,gained/40)}
+ const dt=Math.max(0,Math.min(Number(seconds)||0,OFFLINE_CAP_SECONDS));
+ const start=now-dt*1000;
+ // Large/background gaps use offline half-rate rules beyond 10s.
+ const active=Math.min(dt,10),away=Math.max(0,dt-10);
+ let gained=advance(s,active,{rate:1,startTime:start}).gained;
+ if(away>0)gained+=advance(s,away,{rate:OFFLINE_RATE,startTime:start+active*1000}).gained;
  if(s.event&&s.event.until<=now)s.event=null;
- s.lastSeen=now;
+ s.lastSeen=Math.max(s.lastSeen||0,now);
  return gained;
 }
 export function offlineEarnings(s,now=Date.now()){
- const away=Math.max(0,(now-(s.lastSeen||now))/1000);
+ const start=s.lastSeen||now;
+ const away=Math.max(0,(now-start)/1000);
  const seconds=Math.min(away,OFFLINE_CAP_SECONDS);
- const gained=incomePerSecond(s,s.lastSeen)*seconds*OFFLINE_RATE;
- if(gained>0){earn(s,gained);consumeStock(s,gained/80)}
- s.lastSeen=now;
- return {gained,seconds,capped:away>OFFLINE_CAP_SECONDS};
+ const r=advance(s,seconds,{rate:OFFLINE_RATE,startTime:start,daily:false});
+ s.lastSeen=Math.max(start,now); // high-water: rollback cannot re-credit
+ return {gained:r.gained,seconds,capped:away>OFFLINE_CAP_SECONDS,stockUsed:r.stockUsed,throttled:r.throttled};
 }
 export function buyStaff(s,id){
  const cost=staffCost(s,id);if(s.cash<cost)return false;
@@ -141,24 +175,26 @@ export function startEvent(s,id,now=Date.now()){
 }
 // Daily goal: deterministic per calendar date, scaled to current income.
 export function ensureDaily(s,dateStr){
- if(s.daily.date===dateStr)return s.daily;
+ if(s.daily.date===dateStr&&s.daily.target>0)return s.daily;
  let h=0;for(const c of dateStr)h=(h*31+c.charCodeAt(0))>>>0;
- const base=Math.max(300,incomePerSecond(s)*900);
+ const base=Math.max(300,baseIps(s)*900);
  s.daily={date:dateStr,target:Math.round(base*(0.8+(h%50)/100)),progress:0,claimed:false};
  return s.daily;
 }
 export const dailyReward=s=>Math.round(s.daily.target*.35);
 export function claimDaily(s){
  if(!s.daily.date||s.daily.claimed||s.daily.progress<s.daily.target)return 0;
- s.daily.claimed=true;const reward=dailyReward(s);earn(s,reward);return reward;
+ s.daily.claimed=true;const reward=dailyReward(s);earn(s,reward,{daily:false});return reward;
 }
 export const canPrestige=s=>s.runLifetime>=PRESTIGE_AT;
-export function prestige(s){
+export const prestigeStars=s=>1+Math.floor(s.runLifetime/(PRESTIGE_AT*4));
+export function prestige(s,now=Date.now()){
  if(!canPrestige(s))return false;
- const starsEarned=1+Math.floor(s.runLifetime/(PRESTIGE_AT*4));
+ const starsEarned=prestigeStars(s);
  const keep={venues:s.venues+1,stars:s.stars+starsEarned,lifetime:s.lifetime,
-  serves:s.serves,reputation:Math.min(100,25+s.reputation*.25),daily:s.daily};
- Object.assign(s,createPub(s.lastSeen),keep);
+  serves:s.serves,reputation:Math.min(100,25+s.reputation*.25),daily:{...s.daily},
+  eventCooldownUntil:s.eventCooldownUntil||0,lastSeen:Math.max(s.lastSeen||0,now)};
+ Object.assign(s,createPub(keep.lastSeen),keep);
  return starsEarned;
 }
 export const fmt=n=>{

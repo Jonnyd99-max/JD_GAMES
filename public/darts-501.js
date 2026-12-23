@@ -90,12 +90,12 @@ function renderMenu(){
 function showMenu(){stopTimers();cancelAnimationFrame(swayRaf);$('.drt-menu').hidden=false;$('.drt-play').hidden=true;renderMenu()}
 
 // --- Match flow ------------------------------------------------------------
-let match=null,visit=[],phase='idle',aim=M.targetPoint('T20'),guide=null,bannerTimer=0,timers=[];
+let match=null,visit=[],phase='idle',aim=M.targetPoint('T20'),guide=null,bannerTimer=0,timers=[],matchDifficulty='pro',lastThrowAt=0,swayOffset=0,hiddenAt=0;
 const later=(fn,ms)=>{const t=setTimeout(fn,ms);timers.push(t);return t};
 function stopTimers(){timers.forEach(clearTimeout);timers=[]}
 const rival=()=>M.RIVALS[match.rivalIndex];
 let swayRaf=0;
-const tapShot=()=>M.tapAimShot(aim,performance.now(),visit.length,save.difficulty);
+const tapShot=(at=performance.now())=>M.tapAimShot(aim,at-swayOffset,visit.length,matchDifficulty);
 function swayLoop(){
  cancelAnimationFrame(swayRaf);
  const tick=()=>{if(active&&phase==='player'&&match&&match.winner===null&&!$('.drt-play').hidden){draw();swayRaf=requestAnimationFrame(tick)}};
@@ -103,9 +103,9 @@ function swayLoop(){
 }
 
 function startMatch(i){
- match=M.newMatch(i);visit=[];phase='player';aim=M.targetPoint('T20');guide=null;
+ match=M.newMatch(i);matchDifficulty=save.difficulty;visit=[];phase='player';aim=M.targetPoint('T20');guide=null;
  $('.drt-menu').hidden=true;$('.drt-play').hidden=false;overlay.hidden=true;
- $('.drt-round').textContent=`${rival().round.toUpperCase()} · FIRST TO ${rival().sets} SETS`;
+ $('.drt-round').textContent=`${rival().round.toUpperCase()} · FIRST TO ${rival().sets} SETS · ${M.DIFFICULTIES[matchDifficulty].label}`;
  $('.drt-rival-name').textContent=rival().name.toUpperCase();
  banner(`${rival().round.toUpperCase()} — ${rival().name.toUpperCase()}`);
  if(match.turn===1)rivalTurn();else updateHud();
@@ -141,12 +141,11 @@ function dialog(title,copy,buttons){
 }
 
 function throwPlayerDart(point,sigma){
- if(phase!=='player'||match.winner!==null||visit.length>=3)return;
- const before=M.applyVisit(match.remaining[0],visit).remaining;
+ const now=performance.now();
+ if(phase!=='player'||match.winner!==null||visit.length>=3||now-lastThrowAt<350)return;
+ lastThrowAt=now;
  const dart=M.throwAt(point,sigma);
  visit.push(dart);guide=null;
- const st=save.stats;st.darts++;
- if(before<=40&&before%2===0||before===50)st.checkoutDarts++;
  if(dart.mult===3)trebleSound();else thud();
  const res=M.applyVisit(match.remaining[0],visit);
  draw();updateHud();
@@ -166,13 +165,20 @@ function finishVisit(player){
  const legDartsBefore=match.legDarts[player];
  const ev=M.recordVisit(match,player,darts);
  if(player===0){
-  const st=save.stats;st.points+=ev.scored;
-  if(ev.scored===180){st.max180++;banner('ONE HUNDRED AND EIGHTY! 🎯',2200);bigSound()}
-  else if(ev.scored>=140)st.ton40++;
-  else if(ev.scored>=100)st.ton++;
-  if(ev.checkout){st.checkouts++;st.bestCheckout=Math.max(st.bestCheckout,before);
-   const legDarts=legDartsBefore+darts.length;
-   if(!st.bestLeg||legDarts<st.bestLeg)st.bestLeg=legDarts;}
+  // Count the whole visit atomically at visit end: abandoning mid-visit
+  // cannot orphan darts without points.
+  let left=before,checkoutValue=0,attempts=0,used=0;
+  for(const d of darts){used++;if((left<=40&&left%2===0)||left===50)attempts++;
+   if(left-d.score===0&&d.isDouble){checkoutValue=left;break}
+   if(left-d.score<0||left-d.score===1||left-d.score===0)break;left-=d.score}
+  for(const st of [save.stats,save.byDifficulty[matchDifficulty]]){
+   st.darts+=used;st.checkoutDarts+=attempts;st.points+=ev.scored;
+   if(ev.scored===180)st.max180++;else if(ev.scored>=140)st.ton40++;else if(ev.scored>=100)st.ton++;
+   if(ev.checkout){st.checkouts++;st.bestCheckout=Math.max(st.bestCheckout,checkoutValue);
+    const legDarts=legDartsBefore+used;
+    if(!st.bestLeg||legDarts<st.bestLeg)st.bestLeg=legDarts;}
+  }
+  if(ev.scored===180){banner('ONE HUNDRED AND EIGHTY! 🎯',2200);bigSound()}
   persist();
  }else if(ev.scored===180){banner(`${rival().name.toUpperCase()} — 180!`,2000);bigSound()}
  if(ev.matchWon)return endMatch(ev);
@@ -200,9 +206,9 @@ function rivalTurn(){
  });
 }
 function endMatch(ev){
- phase='over';save.stats.matches++;
+ phase='over';save.stats.matches++;save.byDifficulty[matchDifficulty].matches++;
  const won=match.winner===0;
- if(won){save.stats.wins++;
+ if(won){save.stats.wins++;save.byDifficulty[matchDifficulty].wins++;
   if(match.rivalIndex>=save.unlocked&&match.rivalIndex<M.RIVALS.length-1)save.unlocked=match.rivalIndex+1;
   if(match.rivalIndex===M.RIVALS.length-1)save.champion=true;
   winSound();banner('🏆 MATCH WON!',2600);
@@ -263,7 +269,7 @@ function draw(){
  if(phase==='player'&&match&&match.winner===null){
   const g=guide||tapShot();
   const p=toPx(g),label=M.scoreAt(g.x,g.y).label,onTarget=!guide&&g.baseX!==undefined&&label===M.scoreAt(g.baseX,g.baseY).label;
-  ctx.strokeStyle=g.sweet||onTarget?'rgba(74,222,128,.95)':'rgba(248,113,113,.95)';
+  ctx.strokeStyle=(guide?g.sweet:g.steady&&onTarget)?'rgba(74,222,128,.95)':onTarget?'rgba(251,191,36,.95)':'rgba(248,113,113,.95)';
   ctx.lineWidth=3;ctx.setLineDash([8,8]);
   ctx.beginPath();ctx.moveTo(CX,W-58);ctx.quadraticCurveTo(CX+(p.x-CX)*.35,CY+R+70,p.x,p.y);ctx.stroke();
   ctx.setLineDash([]);
@@ -274,7 +280,7 @@ function draw(){
    ctx.beginPath();ctx.moveTo(b.x-11,b.y);ctx.lineTo(b.x+11,b.y);ctx.moveTo(b.x,b.y-11);ctx.lineTo(b.x,b.y+11);ctx.stroke()}
   ctx.font='900 22px system-ui';ctx.fillStyle='#fff';
   ctx.fillText(guide?`${label} · ${g.sweet?'SMOOTH':'SPRAY RISK'}`
-   :g.steady?`AIM ${label} · STEADY — THROW!`:onTarget?`ON ${label} — TIME IT`:`AIM ${label} · HAND SWAYING`,CX,CY+R+72);
+   :g.steady&&onTarget?`AIM ${label} · STEADY — THROW!`:onTarget?`ON ${label} — TIME IT · sway ${Math.round(g.swayMag*100)}`:`AIM ${label} · HAND SWAYING ${Math.round(g.swayMag*100)}`,CX,CY+R+72);
  }
  // Darts in board.
  visit.forEach((d,i)=>{
@@ -291,24 +297,26 @@ const canvasPoint=e=>{const r=canvas.getBoundingClientRect();
  return {px:(e.clientX-r.left)/r.width*W,py:(e.clientY-r.top)/r.height*W,
   x:((e.clientX-r.left)/r.width*W-CX)/R,y:(CY-(e.clientY-r.top)/r.height*W)/R}};
 canvas.addEventListener('pointerdown',e=>{
- if(phase!=='player')return;
+ if(phase!=='player'||swipe)return;
  canvas.setPointerCapture(e.pointerId);
- swipe={x0:e.clientX,y0:e.clientY,t0:performance.now(),moved:false};
+ swipe={id:e.pointerId,x0:e.clientX,y0:e.clientY,t0:performance.now(),moved:false,guide:null};
 });
 canvas.addEventListener('pointermove',e=>{
- if(!swipe||phase!=='player')return;
+ if(!swipe||e.pointerId!==swipe.id||phase!=='player')return;
  const dx=e.clientX-swipe.x0,dyUp=swipe.y0-e.clientY;
  if(Math.hypot(dx,dyUp)>14)swipe.moved=true;
- if(swipe.moved){guide=M.swipeToShot(dx,dyUp,performance.now()-swipe.t0,save.difficulty);draw()}
+ if(swipe.moved){guide=M.swipeToShot(dx,dyUp,performance.now()-swipe.t0,matchDifficulty);swipe.guide=guide;draw()}
 });
 canvas.addEventListener('pointerup',e=>{
- if(!swipe||phase!=='player'){swipe=null;return}
+ if(!swipe||e.pointerId!==swipe.id||phase!=='player'){if(swipe&&e.pointerId===swipe.id)swipe=null;return}
  const dx=e.clientX-swipe.x0,dyUp=swipe.y0-e.clientY,ms=performance.now()-swipe.t0;
- const wasSwipe=swipe.moved&&dyUp>36;swipe=null;
- if(wasSwipe){const shot=M.swipeToShot(dx,dyUp,ms,save.difficulty);throwPlayerDart(shot,shot.sigma)}
- else{const p=canvasPoint(e);aim={x:Math.max(-1.15,Math.min(1.15,p.x)),y:Math.max(-1.15,Math.min(1.15,p.y))};guide=null;draw()}
+ const wasSwipe=swipe.moved&&dyUp>18,preview=swipe.guide;swipe=null;
+ if(wasSwipe){const shot=M.swipeToShot(dx,dyUp,ms,matchDifficulty);
+  throwPlayerDart(shot,preview?preview.sigma:shot.sigma)} // sigma frozen at last preview
+ else if(Math.hypot(dx,dyUp)<=14){const p=canvasPoint(e);aim={x:Math.max(-1.15,Math.min(1.15,p.x)),y:Math.max(-1.15,Math.min(1.15,p.y))};guide=null;draw()}
+ else{guide=null;draw()} // failed swipe does not move aim
 });
-canvas.addEventListener('pointercancel',()=>{swipe=null;guide=null;draw()});
+canvas.addEventListener('pointercancel',e=>{if(swipe&&e.pointerId===swipe.id){swipe=null;guide=null;draw()}});
 canvas.addEventListener('keydown',e=>{
  if(phase!=='player')return;
  const step=.045;let used=true;
@@ -331,8 +339,18 @@ panel.addEventListener('click',e=>{
  else if(id==='menu'){overlay.hidden=true;showMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
- else if(id==='throw'){ensureAudio();const shot=tapShot();throwPlayerDart(shot,shot.sigma)}
+ else if(id==='throw'){ensureAudio();const shot=tapShot(e.timeStamp);throwPlayerDart(shot,shot.sigma)}
  else if(id==='rematch'){overlay.hidden=true;startMatch(match.rivalIndex)}
  else if(id==='next'){overlay.hidden=true;startMatch(Math.min(M.RIVALS.length-1,match.rivalIndex+1))}
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){hiddenAt=performance.now();swipe=null;guide=null;stopTimers()}
+ else if(hiddenAt){swayOffset+=performance.now()-hiddenAt;hiddenAt=0;
+  if(active&&match&&match.winner===null){
+   if(phase==='rival'){if(visit.length)finishVisit(1);else rivalTurn()}
+   else if(phase==='between'){visit=[];aim=M.targetPoint(M.aimLabel(match.remaining[match.turn],3));
+    if(match.turn===1)rivalTurn();else{phase='player';updateHud();draw()}}
+   else draw();
+  }}
 });
 renderSound();renderMenu();draw();

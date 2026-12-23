@@ -95,7 +95,7 @@ export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocke
   const cue = balls.find(b => b.id === 0);
   const speed = 180 + clamp(power, 0, 1.2) * 1420;
   cue.vx = Math.cos(angle) * speed; cue.vy = Math.sin(angle) * speed;
-  let spinX = clamp(spin.x || 0, -1, 1), spinY = clamp(spin.y || 0, -1, 1);
+  let spinX = clamp(spin.x || 0, -1.35, 1.35), spinY = clamp(spin.y || 0, -1.35, 1.35);
   let spinApplied = false;
   const potted = [], events = [], frames = [];
   let firstContact = null, railAfterContact = false, contactMade = false;
@@ -117,7 +117,7 @@ export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocke
       b.x += b.vx * dt; b.y += b.vy * dt;
       // Pockets first so jaw shots can drop.
       for (const p of POCKETS) {
-        if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + clamp(pocketBonus, 0, 8)) {
+        if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + (b.id===0||b.id===8?0:clamp(pocketBonus, 0, 8))) {
           b.potted = true; b.vx = 0; b.vy = 0; potted.push(b.id);
           events.push({ type: 'pot', id: b.id, step });
           break;
@@ -194,25 +194,34 @@ export function applyShot(state, result) {
     id !== 8 && (state.open || groupOf(id) === ownGroup));
 
   let message = '';
-  if (eightPotted) {
+  if (eightPotted && state.breakShot) {
+    // House rule: black on the break is re-spotted, not a frame loss.
+    const eight = s.balls.find(b => b.id === 8);
+    eight.potted = false; eight.x = 500; eight.y = 250; eight.vx = 0; eight.vy = 0;
+    if (foul) { s.turn = other; s.ballInHand = true; }
+    else if (!legalPot) { s.turn = other; s.ballInHand = false; }
+    message = 'Black on the break — re-spotted (house rule)' + (foul ? `. Foul: ${fouls.join(', ').toLowerCase()}. Ball in hand.` : legalPot ? ' — shoot again' : ' — turn over');
+  } else if (eightPotted) {
     const legalEight = !state.open && clearedBefore && !foul;
     s.winner = legalEight ? player : other;
     message = legalEight ? 'Black potted — frame won!' :
-      foul ? 'Black potted with a foul — frame lost' : 'Black potted too early — frame lost';
+      foul ? `Black potted with a foul (${fouls.join(', ').toLowerCase()}) — frame lost` : 'Black potted too early — frame lost';
   } else if (foul) {
     message = `Foul: ${fouls.join(', ').toLowerCase()}. Ball in hand.`;
     s.turn = other; s.ballInHand = true;
   } else if (legalPot) {
-    message = assigned ? `You're ${assigned === 'solid' ? 'solids' : 'stripes'} — shoot again`
+    message = assigned ? `${player===0?"You're":'Rival is'} ${assigned === 'solid' ? 'solids' : 'stripes'} — shoot again`
       : potted.length > 1 ? `${potted.length} balls down — shoot again` : 'Potted — shoot again';
     s.ballInHand = false;
   } else {
-    message = potted.length ? 'Opponent ball down — turn over' : 'No pot — turn over';
+    message = potted.length ? 'Wrong group down — turn over' : 'No pot — turn over';
     s.turn = other; s.ballInHand = false;
   }
   if (cuePotted && s.winner === null) {
     const cue = s.balls.find(b => b.id === 0);
-    cue.potted = false; cue.x = 250; cue.y = 250; cue.vx = 0; cue.vy = 0;
+    cue.potted = false; cue.vx = 0; cue.vy = 0;
+    outer: for (let x = 80; x <= 920; x += 20) for (let y = 60; y <= 440; y += 20)
+      if (validCuePlacement(s, x, y)) { cue.x = x; cue.y = y; break outer; }
   }
   s.breakShot = false;
   return { state: s, foul, fouls, potted, cuePotted, legalPot, assigned, message };
@@ -240,18 +249,36 @@ export function chooseAiShot(state, player, skill, rng = Math.random) {
       target: best.id, safety: false,
     };
   }
-  // Safety: roll up to the nearest legal ball softly.
-  let nearest = null;
+  // Safety: simulate candidate rolls and pick one that makes legal
+  // contact, reaches a cushion, and does not scratch/pot black.
+  let bestSafe = null;
   for (const id of targets) {
-    const b = ball(state, id), d = Math.hypot(b.x - cue.x, b.y - cue.y);
-    if (!nearest || d < nearest.d) nearest = { b, d };
+    const b = ball(state, id);
+    for (const off of [-0.12, -0.06, 0, 0.06, 0.12]) for (const pw of [0.18, 0.3, 0.45]) {
+      const cand = { angle: Math.atan2(b.y - cue.y, b.x - cue.x) + off, power: pw, spin: { x: 0, y: -0.3 }, target: id, safety: true };
+      const r = simulateShot(state, cand);
+      const ok = legalTargets(state, player).includes(r.firstContact) && (r.railAfterContact || r.potted.length) && !r.potted.includes(0) && !r.potted.includes(8);
+      const score = (ok ? 0 : 1000) + r.potted.length * 50 + Math.abs(off) * 100 + pw;
+      if (!bestSafe || score < bestSafe.score) bestSafe = { ...cand, score };
+    }
   }
-  const t = nearest ? nearest.b : ball(state, 8);
-  return {
-    angle: Math.atan2(t.y - cue.y, t.x - cue.x) + gauss() * errorSigma * 1.4,
-    power: clamp(.16 + (nearest ? nearest.d : 400) / 2600, .16, .55),
-    spin: { x: 0, y: -.3 }, target: t.id, safety: true,
-  };
+  if (bestSafe) { const { score, ...shot } = bestSafe; shot.angle += gauss() * errorSigma * 0.5; return shot; }
+  const t = ball(state, 8);
+  return { angle: Math.atan2(t.y - cue.y, t.x - cue.x), power: 0.2, spin: { x: 0, y: -0.3 }, target: 8, safety: true };
+}
+// Best legal ball-in-hand spot by AI shot quality; null if none.
+export function bestCuePlacement(state, player, skill) {
+  let best = null;
+  for (let x = 70; x <= 930; x += 55) for (let y = 55; y <= 445; y += 55) {
+    if (!validCuePlacement(state, x, y)) continue;
+    const trial = clone(state); const c = trial.balls.find(b => b.id === 0);
+    c.x = x; c.y = y; c.potted = false;
+    const shot = chooseAiShot(trial, player, skill, () => 0.5);
+    const score = shot.safety ? 10000 : 0;
+    if (!best || score < best.score) best = { x, y, score };
+    if (best.score === 0) return best;
+  }
+  return best;
 }
 
 // Legal cue placement for ball-in-hand.
@@ -328,7 +355,7 @@ export function equipCue(save, id) {
 // potting the cue costs points. Coins come from the tier reached.
 export const SMASH = { seconds: 60, clearBonusSeconds: 10, ballPoints: 100, blackPoints: 500, cuePenalty: 150 };
 export const SMASH_TIERS = [
-  { name: 'No prize', minScore: 0, coins: 10 },
+  { name: 'Participation', minScore: 0, coins: 10 },
   { name: 'Bronze', minScore: 500, coins: 45 },
   { name: 'Silver', minScore: 1200, coins: 90 },
   { name: 'Gold', minScore: 2200, coins: 160 },
@@ -348,7 +375,8 @@ export function smashPrize(score) {
 // Fold one simulated shot into a Smash run. `balls` is the post-shot table,
 // used to spot a cleared rack. Returns a new run object plus shot summary.
 export function applySmashShot(run, result) {
-  const s = { ...run, finished: false };
+  if (run.finished) return { run, delta: 0, potted: [], cuePotted: false, cleared: false, message: 'Run finished' };
+  const s = { ...run };
   const objects = result.potted.filter(id => id !== 0);
   const cuePotted = result.potted.includes(0);
   s.shots++;
@@ -360,11 +388,11 @@ export function applySmashShot(run, result) {
       sum + (id === 8 ? SMASH.blackPoints : SMASH.ballPoints), 0) * multiplier);
     s.ballsPotted += objects.length;
   } else s.combo = 0;
-  if (cuePotted) { delta -= SMASH.cuePenalty; s.combo = 0; }
   s.bestCombo = Math.max(s.bestCombo, s.combo);
+  if (cuePotted) { delta -= SMASH.cuePenalty; s.combo = 0; }
   s.score = Math.max(0, s.score + delta);
   const cleared = result.balls.every(b => b.id === 0 || b.potted);
-  if (cleared) { s.racksCleared++; s.timeLeft += SMASH.clearBonusSeconds; }
+  if (cleared) { s.racksCleared++; if (s.timeLeft > 0) s.timeLeft += SMASH.clearBonusSeconds; }
   const message = cleared ? `RACK CLEARED! +${SMASH.clearBonusSeconds}s, fresh rack`
     : cuePotted ? `Cue potted — ${SMASH.cuePenalty} points off`
     : objects.length ? `${objects.length} down${s.combo > 1 ? ` · combo ×${s.combo}` : ''} · +${delta}`
@@ -385,7 +413,7 @@ export function normaliseSave(raw) {
   if (!owned.includes('club')) owned.unshift('club');
   return {
     unlocked: clamp(num(s.unlocked), 0, RIVALS.length - 1),
-    champion: s.champion === true,
+    champion: s.champion === true && clamp(num(s.unlocked),0,RIVALS.length-1)===RIVALS.length-1,
     coins: Math.min(num(s.coins), 999999),
     ownedCues: owned,
     equippedCue: owned.includes(s.equippedCue) ? s.equippedCue : 'club',
@@ -394,7 +422,7 @@ export function normaliseSave(raw) {
       coins: num(smashBest.coins),
     },
     stats: {
-      matches: num(stats.matches), wins: num(stats.wins), framesWon: num(stats.framesWon),
+      matches: num(stats.matches), wins: Math.min(num(stats.matches),num(stats.wins)), framesWon: num(stats.framesWon),
       ballsPotted: num(stats.ballsPotted), bestClearance: num(stats.bestClearance),
       smashRuns: num(stats.smashRuns),
     },
