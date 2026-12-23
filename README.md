@@ -3,7 +3,7 @@
 Original browser gaming platform. The headline game is **Drag Racer**: a
 quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
-local records. Also included: Badge Breaker, Flappy King and United Penalty Shootout.
+local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout and Idle Pub Tycoon.
 
 ## Badge Breaker
 
@@ -33,6 +33,18 @@ punished. Beat keepers to unlock kits (Away White, Third Black, Retro
 Green/Gold, Champions Gold for winning the cup); score goals to unlock
 balls. Generated sound, shared mute with the other games, progress saved
 locally under `jd-penalty-v1`.
+
+## Idle Pub Tycoon
+
+Run The JD Arms: tap SERVE to pull drinks, hire bartenders, chefs,
+entertainers, managers and promoters who earn while you watch (and at
+half rate, capped at 8 hours, while you're away). Unlock ale, cider,
+cocktails and kitchen food, keep the cellar stocked (empty stock
+throttles trade to 25%), run quiz/karaoke/live-sport events for timed
+multipliers, buy decor/kitchen/garden/screens/rooftop upgrades, chase a
+daily earnings goal, and prestige into a second venue for permanent
+★ boosts. Modern warm pub interior, generated sound with the shared
+mute, progress saved locally under `jd-pub-v1`.
 
 ## Drag Racer
 

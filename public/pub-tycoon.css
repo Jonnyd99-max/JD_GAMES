@@ -1,0 +1,72 @@
+.pub-card{background:linear-gradient(160deg,#241407,#120b06);border-color:#8a5a1e}.pub-card:hover{border-color:#ffb84d!important}
+.pub-card .pub-card-art{height:145px;display:grid;place-items:center;margin:-20px -20px 18px;font-size:64px;
+ background:radial-gradient(ellipse at 50% 0%,#ffd98a55,transparent 55%),linear-gradient(180deg,#3a2110,#1d1007 60%,#5a3410);
+ text-shadow:0 10px 24px rgba(0,0,0,.65)}
+.pub-card h2{font-size:30px}.pub-card strong{color:#ffb84d}.pub-card p{padding-bottom:20px;font-size:12px;letter-spacing:2px}
+#pub{padding:20px max(15px,4vw);min-height:100dvh;color:#fdf6ea;
+ background:radial-gradient(ellipse at 50% -10%,#6b3d12,#1a0f06 55%,#0d0703)}
+#pub [hidden]{display:none!important}#pub button{font-family:inherit}
+#pub button:focus-visible{outline:3px solid #ffb84d;outline-offset:3px}
+.pub-btn{padding:11px 16px;background:#2e1a0b;border:1px solid #8a5a1e;color:#fdf6ea;font-weight:bold;letter-spacing:1px;border-radius:10px}
+.pub-btn:hover{background:#40240f}.pub-btn.primary{background:linear-gradient(180deg,#ffb84d,#f08c1a);color:#2a1503;border-color:#ffd98a;box-shadow:0 3px 0 #8a4d08}
+.pub-btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+.pub-wrap{max-width:760px;margin:16px auto}
+.pub-hud{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.pub-hud>div{background:#ffffff14;border:1px solid #ffb84d44;border-radius:14px;padding:10px 12px;backdrop-filter:blur(4px)}
+.pub-hud small{display:block;font-size:10px;letter-spacing:2px;color:#e8c491}
+.pub-hud b{font-size:clamp(16px,4vw,24px);color:#ffd98a}
+.pub-scene{position:relative;border-radius:20px;overflow:hidden;border:1px solid #ffb84d55;
+ background:linear-gradient(180deg,#4a2a10 0%,#33200f 42%,#241608 72%,#170d05);
+ box-shadow:0 22px 50px rgba(0,0,0,.55),inset 0 0 90px #ffb84d22;padding:18px 14px 0;text-align:center}
+.pub-lights{display:flex;justify-content:space-around}
+.pub-lights i{width:14px;height:14px;border-radius:50%;background:#ffe9b0;box-shadow:0 0 22px 8px #ffb84d88;animation:pub-glow 2.6s ease-in-out infinite alternate}
+.pub-lights i:nth-child(2n){animation-delay:.7s}.pub-lights i:nth-child(3n){animation-delay:1.3s}
+@keyframes pub-glow{from{opacity:.65}to{opacity:1}}
+.pub-sign{font-size:clamp(26px,6vw,44px);font-weight:900;letter-spacing:4px;color:#ffe9b0;
+ text-shadow:0 0 18px #ffb84d,0 0 46px #f08c1a88;margin:8px 0 2px}
+.pub-shelves{font-size:clamp(20px,5vw,32px);letter-spacing:14px;opacity:.92;
+ border-bottom:6px solid #5a3410;padding-bottom:6px;margin:0 8%}
+.pub-patrons{display:flex;justify-content:center;gap:clamp(6px,3vw,26px);font-size:clamp(30px,8vw,52px);margin-top:16px;min-height:58px}
+.pub-patrons span{animation:pub-bob 1.8s ease-in-out infinite alternate;filter:drop-shadow(0 6px 6px rgba(0,0,0,.5))}
+@keyframes pub-bob{from{transform:translateY(0)}to{transform:translateY(-7px)}}
+.pub-bar{margin:10px -14px 0;padding:16px;background:linear-gradient(180deg,#8a5a24,#5a3410 30%,#3a2110);
+ border-top:4px solid #c98a3a;font-size:clamp(22px,6vw,36px);letter-spacing:18px}
+.pub-floaters{position:absolute;inset:0;pointer-events:none}
+.pub-floaters span{position:absolute;bottom:34%;font-weight:900;color:#ffe9b0;font-size:22px;
+ text-shadow:0 2px 8px #000;animation:pub-float 1.1s ease-out forwards}
+@keyframes pub-float{to{transform:translateY(-110px);opacity:0}}
+.pub-event-banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;
+ background:#f08c1a;color:#2a1503;font-weight:900;letter-spacing:1px;padding:8px 16px;border-radius:999px;
+ box-shadow:0 6px 22px rgba(0,0,0,.5)}
+.pub-serve{display:block;width:100%;margin:14px 0 6px;padding:20px;border:0;border-radius:18px;cursor:pointer;
+ font-size:clamp(22px,5vw,30px);font-weight:900;letter-spacing:2px;color:#2a1503;
+ background:linear-gradient(180deg,#ffd98a,#f08c1a);box-shadow:0 6px 0 #8a4d08,0 18px 36px rgba(0,0,0,.45);
+ touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.pub-serve:active{transform:translateY(4px);box-shadow:0 2px 0 #8a4d08}
+.pub-status{min-height:22px;text-align:center;color:#ffd98a;font:14px/1.5 Arial,sans-serif;margin:4px 0}
+.pub-warn{color:#ff9d7a}
+.pub-daily{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#ffffff10;
+ border:1px solid #ffb84d33;border-radius:14px;padding:10px 14px;font:13px Arial,sans-serif}
+.pub-daily i{flex:1;min-width:110px;height:12px;background:#00000055;border-radius:6px;overflow:hidden}
+.pub-daily em{display:block;height:100%;background:linear-gradient(90deg,#f08c1a,#ffd98a);transition:width .3s}
+.pub-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 10px}
+.pub-tabs button{padding:12px 4px;border-radius:12px;background:#2e1a0b;border:1px solid #8a5a1e;
+ color:#e8c491;font-weight:bold;font-size:clamp(11px,3vw,14px)}
+.pub-tabs button.on{background:linear-gradient(180deg,#ffb84d,#f08c1a);color:#2a1503;border-color:#ffd98a}
+.pub-row{display:flex;gap:12px;align-items:center;background:#ffffff0d;border:1px solid #ffb84d2e;
+ border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.pub-row-icon{font-size:30px}
+.pub-row-main{flex:1;min-width:0}.pub-row-main b,.pub-row-main small{display:block}
+.pub-row-main small{color:#d9bd93;font:12px/1.5 Arial,sans-serif}
+.pub-row .pub-btn{white-space:nowrap}
+.pub-copy{font:14px/1.7 Arial,sans-serif;color:#e8d5b5}
+.pub-note{font:11px/1.6 Arial,sans-serif;color:#b99c72}
+.pub-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0d0703c9;padding:20px;z-index:50}
+.pub-modal{width:100%;max-width:420px;background:linear-gradient(170deg,#3a2110,#1d1007);
+ border:2px solid #ffb84d;border-radius:20px;text-align:center;padding:26px;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+.pub-modal h2{color:#ffd98a;margin:0 0 10px}
+.pub-modal p{font:14px/1.6 Arial,sans-serif;color:#f3e3c3}
+.pub-modal .pub-btn{display:block;width:100%;margin-top:12px;padding:14px}
+@media(max-width:640px){#pub{padding:12px}.pub-hud{grid-template-columns:repeat(2,1fr)}
+ .pub-row .pub-btn{padding:10px;font-size:12px}.pub-tabs button{padding:10px 2px}}
+@media(prefers-reduced-motion:reduce){.pub-patrons span,.pub-lights i{animation:none}}
