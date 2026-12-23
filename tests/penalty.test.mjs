@@ -96,3 +96,51 @@ test('UI wiring: home slot, loader, shared mute, flick/tap/dive controls',()=>{
  assert.match(ui,/Flick up from the ball/);
  assert.doesNotMatch(ui,/nth-child/);
 });
+
+test('guide: sweet-spot spray is tiny, overhit sprays, prediction is honest',()=>{
+ assert.ok(M.sprayFor(.62)<.02,'sweet spot goes where the guide points');
+ assert.ok(M.sprayFor(.82)<.02);
+ assert.ok(M.sprayFor(1)>M.sprayFor(.82)*3,'leathering it sprays');
+ const sweet=M.predictShot({x:.8,y:.8},.65);
+ assert.equal(sweet.risk,'sweet');assert.equal(sweet.safe,true);
+ assert.equal(M.predictShot({x:.995,y:.9},.65).risk,'tight');
+ assert.equal(M.predictShot({x:.8,y:.8},.95).risk,'overhit');
+ assert.equal(M.predictShot({x:1.05,y:.5},.65).risk,'wide');
+ // Accuracy sim: in the sweet spot the ball lands within 2% of goal
+ // width of the guide point and basically never misses from a corner.
+ const rng=seeded(99);let err=0,misses=0;
+ for(let i=0;i<4000;i++){
+  const r=M.resolveShot(M.KEEPERS[3],{x:.82,y:.8},.68,[],rng);
+  err+=Math.hypot(r.x-.82,r.y-.8);if(r.outcome==='miss'||r.outcome==='post')misses++;
+ }
+ assert.ok(err/4000<.02,`mean placement error ${err/4000}`);
+ assert.equal(misses,0,'sweet-spot corner flick must not fly wide');
+ // Overhit top corner does miss a meaningful share — player error, shown red.
+ const rng2=seeded(99);let wild=0;
+ for(let i=0;i<4000;i++){const r=M.resolveShot(M.KEEPERS[3],{x:.95,y:.95},1,[],rng2);
+  if(r.outcome==='miss'||r.outcome==='post')wild++}
+ assert.ok(wild/4000>.12,'full-power top corner still risks the stands');
+});
+
+test('flick mapping: monotonic, ordinary flick lands in the sweet spot',()=>{
+ const base=M.flickToShot(0,-180,220);
+ assert.ok(base.power>=M.POWER_SWEET.min&&base.power<=M.POWER_SWEET.max,`ordinary flick power ${base.power}`);
+ assert.ok(M.flickToShot(120,-180,220).aim.x>base.aim.x,'flick right places right');
+ assert.ok(M.flickToShot(-120,-180,220).aim.x<base.aim.x,'flick left places left');
+ assert.ok(M.flickToShot(0,-300,220).aim.y>base.aim.y,'bigger flick goes higher');
+ assert.ok(M.flickToShot(0,-180,110).power>base.power,'faster flick is harder');
+ // Small changes, small placement changes — no cliff edges.
+ const a=M.flickToShot(100,-200,200),b=M.flickToShot(110,-210,200);
+ assert.ok(Math.abs(a.aim.x-b.aim.x)<.05&&Math.abs(a.aim.y-b.aim.y)<.05);
+});
+
+test('UI wiring: live guide preview shares flick mapping, modern scene',()=>{
+ const ui=readFileSync(new URL('../public/penalty.js',import.meta.url),'utf8');
+ assert.match(ui,/pointermove/);
+ assert.match(ui,/drawGuide/);
+ assert.match(ui,/predictShot/);
+ assert.equal((ui.match(/flickToShot\(/g)||[]).length,2,'preview and release share one mapping');
+ assert.match(ui,/renderBg/,'static stadium pre-rendered for mobile performance');
+ assert.match(ui,/drawNetRipple/);
+ assert.match(readFileSync(new URL('../public/penalty.css',import.meta.url),'utf8'),/#37d67a 45% 82%/,'power meter shows sweet-spot zone');
+});

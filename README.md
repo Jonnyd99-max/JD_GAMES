@@ -21,9 +21,12 @@ sound (shared mute with Drag Racer) and brick particles.
 
 Five kicks each against eight fictional keepers in club colours (no real
 players or crests), early finish when decided, then sudden death. Flick
-up to shoot (angle places it, speed sets power), tap the goal to aim and
-hold/release SHOOT to charge, or use arrow keys + Space. Corners and
-power beat the keeper but spray wide if overhit. Between your kicks you
+up to shoot (angle places it, speed sets power) with a live dotted guide
+line previewing placement, spray and power while you flick — release and
+it goes where the guide pointed. Tap the goal to aim and hold/release
+SHOOT to charge, or use arrow keys + Space. Keep power in the green
+sweet spot (45–82%) and placement is near-exact; leather it past that
+and spray grows, shown red on the guide. Between your kicks you
 are in goal: pick one of six dives. Keepers study your zone history —
 and the later ones read your run-up too — so repeating one corner gets
 punished. Beat keepers to unlock kits (Away White, Third Black, Retro

@@ -1,9 +1,10 @@
 const asset=name=>{const u=new URL(name,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
-const {SAVE_KEY,KEEPERS,KITS,BALLS,createMatch,resolveShot,resolveAiShot,applyPlayerShot,applyAiShot,scoreLine,normaliseSave,recordMatch,kitUnlocked,ballUnlocked}=await import(asset('penalty-model.mjs'));
+const {SAVE_KEY,KEEPERS,KITS,BALLS,createMatch,resolveShot,resolveAiShot,predictShot,flickToShot,POWER_SWEET,applyPlayerShot,applyAiShot,scoreLine,normaliseSave,recordMatch,kitUnlocked,ballUnlocked}=await import(asset('penalty-model.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('penalty.css');document.head.appendChild(css);
 
 let save=normaliseSave(),storageNote='',active=false,mode='menu',match=null,recorded=false;
-let aim={x:.68,y:.75},power=.55,charging=false,chargeDir=1,anim=null,banner='',frame=0,last=0;
+let aim={x:.68,y:.75},power=.62,charging=false,chargeDir=1,anim=null,banner='',frame=0,last=0;
+let preview=null,impact=null,particles=[]; // live flick guide, net ripple, goal confetti
 let muted=false,audioCtx=null,masterGain=null;
 try{muted=localStorage.getItem('jd-sound-muted')==='true'}catch{}
 try{save=normaliseSave(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'))}catch{storageNote='Browser save unavailable; progress lasts this session only.'}
@@ -40,7 +41,7 @@ panel.innerHTML=`<header><button class="pen-btn" data-pen="home">‹ JD GAMES</b
  <div class="pen-menu">
   <p class="pen-eyebrow">FIVE EACH. SUDDEN DEATH. ONE CUP.</p>
   <h1>UNITED<br><em>PENALTY SHOOTOUT</em></h1>
-  <p class="pen-copy">Flick to shoot, tap the goal to aim, or hold SHOOT to charge power — corners beat the keeper but spray wide if you leather it. Then it's your turn in goal: pick a dive. Keepers study your habits, so don't keep going bottom-left. Beat all eight to lift the cup and unlock kits and balls.</p>
+  <p class="pen-copy">Flick to shoot, tap the goal to aim, or hold SHOOT to charge power — the dotted guide shows exactly where it's going — keep power in the green sweet spot and it lands there; leather it past the sweet spot and it sprays. Then it's your turn in goal: pick a dive. Keepers study your habits, so don't keep going bottom-left. Beat all eight to lift the cup and unlock kits and balls.</p>
   <p class="pen-record"></p>
   <div class="pen-ladder"></div>
   <div class="pen-row"><h2>KIT</h2><span class="pen-kits"></span></div>
@@ -56,13 +57,13 @@ panel.innerHTML=`<header><button class="pen-btn" data-pen="home">‹ JD GAMES</b
    <div class="pen-overlay" hidden><div class="pen-modal" role="dialog" aria-modal="true" aria-labelledby="pen-dialog-title"><h2 id="pen-dialog-title"></h2><p class="pen-dialog-copy"></p><div class="pen-dialog-actions"></div></div></div>
   </div>
   <div class="pen-controls">
-   <div class="pen-power"><small>POWER — HOLD SHOOT, RELEASE TO STRIKE</small><i><em></em></i></div>
+   <div class="pen-power"><small>POWER — GREEN = SWEET SPOT · HOLD SHOOT, RELEASE TO STRIKE</small><i><em></em></i></div>
    <button class="pen-btn primary" data-pen="shoot">HOLD TO CHARGE ⚽</button>
   </div>
   <div class="pen-dive" hidden>
    ${[3,4,5,0,1,2].map(z=>`<button class="pen-btn" data-dive="${z}">${['↙ LOW LEFT','↓ LOW CENTRE','↘ LOW RIGHT','↖ TOP LEFT','↑ TOP CENTRE','↗ TOP RIGHT'][z]}</button>`).join('')}
   </div>
-  <p class="pen-note">Flick up from the ball to shoot (faster flick = more power, flick angle = placement) · tap the goal to set your target, then hold/release SHOOT · ←→↑↓ move target, hold Space to charge.</p>
+  <p class="pen-note">Flick up from the ball — the guide line previews placement and power live, release to shoot where it points · tap the goal to set your target, then hold/release SHOOT · ←→↑↓ move target, hold Space to charge. Green power = sweet spot, red = spray risk.</p>
  </div>`;
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('.pen-stage canvas'),ctx=canvas.getContext('2d'),overlay=$('.pen-overlay');
@@ -89,7 +90,7 @@ function stop(){cancelAnimationFrame(frame);frame=0;last=0;charging=false}
 function showMenu(){stop();mode='menu';anim=null;banner='';$('.pen-menu').hidden=false;$('.pen-play').hidden=true;overlay.hidden=true;renderMenu()}
 function begin(i){
  if(i>save.beaten)return;
- match=createMatch(i);recorded=false;mode='play';anim=null;banner='';aim={x:.68,y:.75};power=.55;
+ match=createMatch(i);recorded=false;mode='play';anim=null;banner='';aim={x:.68,y:.75};power=.62;preview=null;impact=null;particles=[];
  $('.pen-menu').hidden=true;$('.pen-play').hidden=false;overlay.hidden=true;renderSound();updateHud();
  canvas.focus({preventScroll:true});draw();stop();frame=requestAnimationFrame(loop);
 }
@@ -141,81 +142,239 @@ function settleAnim(){
  if(kind==='shoot'){
   applyPlayerShot(match,result);
   banner=result.outcome==='goal'?(result.topBins?'TOP BINS! 🎯':'GOAL! ⚽'):result.outcome==='saved'?'SAVED! 🧤':result.outcome==='post'?'OFF THE POST! 🥅':'WIDE!';
-  if(result.outcome==='goal')goalSound();else badSound();
+  if(result.outcome==='goal'){goalSound();impact={x:result.x,y:result.y,at:performance.now()};
+   particles=Array.from({length:80},(_,i)=>({x:480,y:330,vx:Math.sin(i*2.4)*(120+(i%7)*45),vy:-(180+(i%9)*38),c:['#da291c','#fbe122','#ffffff','#37d67a'][i%4],r:3+(i%4),at:performance.now()}))}
+  else badSound();
  }else{
   applyAiShot(match,result);
   banner=result.outcome==='saved'?'YOU SAVED IT! 🧤':result.outcome==='miss'?'THEY MISSED!':'THEY SCORE';
   if(result.outcome==='goal')badSound();else saveSound();
  }
- power=.55;updateHud();draw();
+ power=.62;updateHud();draw();
  if(match.phase==='done')setTimeout(()=>{if(active&&mode==='play')finishMatch()},1100);
  else setTimeout(()=>{banner='';updateHud();draw()},1100);
 }
 
 // --- Drawing -------------------------------------------------------------
-const W=960,H=600,GOAL={x:180,y:90,w:600,h:300};
+// Modern stadium scene. The static background (stands, crowd, floodlights,
+// boards, pitch, goal frame) is pre-rendered once to an offscreen canvas
+// and blitted each frame, so phones only pay for figures, ball and guide.
+const W=960,H=600,GOAL={x:180,y:96,w:600,h:294};
 const goalXY=(x,y)=>({px:GOAL.x+(x+1)/2*GOAL.w,py:GOAL.y+(1-y)*GOAL.h});
-function drawFigure(px,py,scale,shirt,trim,diveX=0,diveY=0){
- ctx.save();ctx.translate(px+diveX,py+diveY);ctx.rotate(diveX/160);ctx.scale(scale,scale);
- ctx.fillStyle='#111';ctx.fillRect(-16,34,12,44);ctx.fillRect(5,34,12,44); // legs
- ctx.fillStyle=shirt;ctx.fillRect(-24,-28,48,66); // torso
- ctx.fillStyle=trim;ctx.fillRect(-24,-28,48,8);
- ctx.strokeStyle=shirt;ctx.lineWidth=13;ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(-22,-18);ctx.lineTo(-58,-34-Math.abs(diveX)/3);ctx.stroke();
- ctx.beginPath();ctx.moveTo(22,-18);ctx.lineTo(58,-34-Math.abs(diveX)/3);ctx.stroke();
- ctx.fillStyle='#f5f5f5'; // gloves
- ctx.beginPath();ctx.arc(-60,-36-Math.abs(diveX)/3,10,0,7);ctx.arc(60,-36-Math.abs(diveX)/3,10,0,7);ctx.fill();
- ctx.fillStyle='#e8b48c';ctx.beginPath();ctx.arc(0,-46,17,0,7);ctx.fill();
- ctx.fillStyle='#2b1c10';ctx.beginPath();ctx.arc(0,-54,17,Math.PI,0);ctx.fill();
+const SPOT={px:W/2,py:H-58};
+const rr=(c,x,y,w,h,r)=>{c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h)};
+let bg=null;
+function renderBg(){
+ bg=document.createElement('canvas');bg.width=W;bg.height=H;
+ const c=bg.getContext('2d');
+ // night sky + stadium bowl
+ const sky=c.createLinearGradient(0,0,0,210);sky.addColorStop(0,'#070d1f');sky.addColorStop(.6,'#12234a');sky.addColorStop(1,'#1d3468');
+ c.fillStyle=sky;c.fillRect(0,0,W,215);
+ // roof arc + trusses
+ c.strokeStyle='#3d5a96';c.lineWidth=5;c.beginPath();c.moveTo(-20,66);c.quadraticCurveTo(W/2,-34,W+20,66);c.stroke();
+ c.lineWidth=2;c.strokeStyle='#2a4374';
+ for(let i=0;i<=12;i++){const x=i*W/12;c.beginPath();c.moveTo(x,58-Math.sin(i/12*Math.PI)*44);c.lineTo(x,86-Math.sin(i/12*Math.PI)*30);c.stroke()}
+ // floodlight pylons + glow
+ for(const fx of [64,W-64]){
+  const glow=c.createRadialGradient(fx,52,4,fx,52,150);
+  glow.addColorStop(0,'rgba(255,248,214,.85)');glow.addColorStop(.25,'rgba(255,240,190,.28)');glow.addColorStop(1,'rgba(255,240,190,0)');
+  c.fillStyle=glow;c.fillRect(fx-150,-90,300,300);
+  c.fillStyle='#0c1526';rr(c,fx-30,26,60,44,6);c.fill();c.strokeStyle='#48679f';c.lineWidth=2;c.stroke();
+  c.fillStyle='#fff6cf';
+  for(let r=0;r<3;r++)for(let col=0;col<4;col++){c.beginPath();c.arc(fx-20+col*13.5,36+r*13,4.6,0,7);c.fill()}
+  c.fillStyle='#22365e';c.fillRect(fx-3,70,6,58);
+ }
+ // stands: three tiers of crowd (deterministic pseudo-random dots)
+ const tiers=[[74,118,'#16294f'],[118,158,'#12223f'],[158,196,'#0e1b33']];
+ const crowdCols=['#da291c','#f5f0e8','#fbe122','#7fa6d9','#e8b48c','#9b2226','#d9d9d9','#4361ee'];
+ let seed=1234567;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
+ for(const [y0,y1,base] of tiers){
+  c.fillStyle=base;c.fillRect(0,y0,W,y1-y0);
+  for(let i=0;i<1500;i++){
+   const x=rnd()*W,y=y0+3+rnd()*(y1-y0-7);
+   c.fillStyle=crowdCols[(rnd()*crowdCols.length)|0];c.globalAlpha=.55+rnd()*.45;
+   c.beginPath();c.arc(x,y,1.6+rnd()*1.5,0,7);c.fill();
+  }
+  c.globalAlpha=1;c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,y1-3,W,3);
+ }
+ // stairways + banner
+ c.fillStyle='rgba(10,16,30,.55)';for(const x of [150,470,790])c.fillRect(x,74,26,122);
+ c.fillStyle='#da291c';rr(c,W/2-215,80,430,30,6);c.fill();
+ c.fillStyle='#fff';c.font='900 19px Arial';c.textAlign='center';c.fillText('★ UNITED PENALTY SHOOTOUT ★',W/2,101);
+ // ad boards
+ const boards=[['JD GAMES','#da291c','#fff'],['FROM THE SPOT','#fbe122','#111'],['WIN THE CUP','#12234a','#fff'],['JD GAMES','#da291c','#fff'],['SWEET SPOT','#0b6e3c','#fff']];
+ boards.forEach(([t,bgc,fg],i)=>{c.fillStyle=bgc;c.fillRect(i*W/5,196,W/5,26);
+  c.fillStyle=fg;c.font='900 15px Arial';c.fillText(t,i*W/5+W/10,214)});
+ // pitch with perspective mowing stripes
+ const pitch=c.createLinearGradient(0,222,0,H);
+ pitch.addColorStop(0,'#1d7a43');pitch.addColorStop(.55,'#176b3a');pitch.addColorStop(1,'#0f5229');
+ c.fillStyle=pitch;c.fillRect(0,222,W,H-222);
+ for(let i=0;i<10;i+=2){
+  c.fillStyle='rgba(255,255,255,.055)';c.beginPath();
+  const x0=i*W/10,x1=(i+1)*W/10;
+  c.moveTo(W/2+(x0-W/2)*.62,222);c.lineTo(W/2+(x1-W/2)*.62,222);c.lineTo(x1,H);c.lineTo(x0,H);c.closePath();c.fill();
+ }
+ // light falloff + vignette
+ const vig=c.createRadialGradient(W/2,330,220,W/2,330,720);
+ vig.addColorStop(0,'rgba(255,255,220,.10)');vig.addColorStop(1,'rgba(0,0,0,.38)');
+ c.fillStyle=vig;c.fillRect(0,222,W,H-222);
+ // penalty box, six-yard box, spot, arc
+ c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=3;
+ c.beginPath();c.moveTo(96,H);c.lineTo(150,392);c.lineTo(810,392);c.lineTo(864,H);c.stroke();
+ c.beginPath();c.moveTo(300,392);c.lineTo(330,452);c.lineTo(630,452);c.lineTo(660,392);c.stroke();
+ c.beginPath();c.ellipse(W/2,600,190,58,0,Math.PI*1.12,Math.PI*1.88);c.stroke();
+ c.fillStyle='#fff';c.beginPath();c.ellipse(SPOT.px,SPOT.py+16,9,3.4,0,0,7);c.fill();
+ // goal depth: side + top netting, back net
+ const back={x:GOAL.x+34,y:GOAL.y+22,w:GOAL.w-68,h:GOAL.h-30};
+ c.fillStyle='rgba(220,235,255,.10)';c.fillRect(back.x,back.y,back.w,back.h);
+ c.strokeStyle='rgba(255,255,255,.20)';c.lineWidth=1;
+ for(let x=back.x;x<=back.x+back.w;x+=24){c.beginPath();c.moveTo(x,back.y);c.lineTo(x,back.y+back.h);c.stroke()}
+ for(let y=back.y;y<=back.y+back.h;y+=24){c.beginPath();c.moveTo(back.x,y);c.lineTo(back.x+back.w,y);c.stroke()}
+ c.beginPath(); // side/top depth lines
+ c.moveTo(GOAL.x,GOAL.y);c.lineTo(back.x,back.y);c.moveTo(GOAL.x+GOAL.w,GOAL.y);c.lineTo(back.x+back.w,back.y);
+ c.moveTo(GOAL.x,GOAL.y+GOAL.h);c.lineTo(back.x,back.y+back.h);c.moveTo(GOAL.x+GOAL.w,GOAL.y+GOAL.h);c.lineTo(back.x+back.w,back.y+back.h);c.stroke();
+ // posts with shading
+ const post=c.createLinearGradient(GOAL.x-6,0,GOAL.x+6,0);
+ post.addColorStop(0,'#9fb2c8');post.addColorStop(.45,'#ffffff');post.addColorStop(1,'#8fa3ba');
+ c.fillStyle=post;
+ rr(c,GOAL.x-6,GOAL.y-6,12,GOAL.h+8,6);c.fill();
+ rr(c,GOAL.x+GOAL.w-6,GOAL.y-6,12,GOAL.h+8,6);c.fill();
+ const bar=c.createLinearGradient(0,GOAL.y-6,0,GOAL.y+6);
+ bar.addColorStop(0,'#ffffff');bar.addColorStop(1,'#8fa3ba');c.fillStyle=bar;
+ rr(c,GOAL.x-6,GOAL.y-6,GOAL.w+12,12,6);c.fill();
+}
+function shadow(px,py,rx,alpha=.34){
+ ctx.save();ctx.fillStyle=`rgba(0,0,0,${alpha})`;
+ ctx.beginPath();ctx.ellipse(px,py,rx,rx*.24,0,0,7);ctx.fill();ctx.restore();
+}
+// Detailed player: gradient kit, shorts, socks, boots, gloves for keeper.
+function drawFigure(px,py,scale,shirt,trim,opts={}){
+ const {diveX=0,diveY=0,gloves=true,shorts='#14181f',skin='#e8b48c',hair='#241610'}=opts;
+ shadow(px+diveX*.92,py+86*scale,54*scale,.30);
+ ctx.save();ctx.translate(px+diveX,py+diveY);ctx.rotate(diveX/230);ctx.scale(scale,scale);
+ const legSpread=gloves?17:11;
+ for(const s of [-1,1]){ // legs: skin, sock, boot
+  ctx.strokeStyle=skin;ctx.lineWidth=11;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(s*10,30);ctx.lineTo(s*legSpread,58);ctx.stroke();
+  ctx.strokeStyle=trim;ctx.lineWidth=10;
+  ctx.beginPath();ctx.moveTo(s*legSpread,58);ctx.lineTo(s*(legSpread+2),78);ctx.stroke();
+  ctx.fillStyle='#101216';rr(ctx,s*(legSpread+2)-11,78,24,8,3);ctx.fill();
+ }
+ ctx.fillStyle=shorts;rr(ctx,-21,12,42,26,5);ctx.fill(); // shorts
+ ctx.fillStyle=trim;ctx.fillRect(-21,32,42,4);
+ const torso=ctx.createLinearGradient(-25,0,25,0);
+ torso.addColorStop(0,shirt);torso.addColorStop(.5,'#ffffff44');torso.addColorStop(.52,shirt);torso.addColorStop(1,shirt);
+ ctx.fillStyle=shirt;rr(ctx,-25,-34,50,52,11);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.20)';rr(ctx,-25,-34,17,52,11);ctx.fill();
+ ctx.fillStyle='rgba(0,0,0,.18)';rr(ctx,10,-34,15,52,8);ctx.fill();
+ ctx.fillStyle=trim;ctx.fillRect(-25,-34,50,7);ctx.fillRect(-3,-27,6,42); // collar + centre stripe
+ // arms reaching out (keeper) or relaxed (taker)
+ const reach=gloves?62:34,lift=gloves?-38-Math.abs(diveX)/4:-2;
+ for(const s of [-1,1]){
+  ctx.strokeStyle=shirt;ctx.lineWidth=13;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(s*21,-24);ctx.lineTo(s*reach,lift);ctx.stroke();
+  ctx.strokeStyle=skin;ctx.lineWidth=9;
+  ctx.beginPath();ctx.moveTo(s*reach,lift);ctx.lineTo(s*(reach+7),lift-3);ctx.stroke();
+  if(gloves){ctx.fillStyle='#f7f7f7';ctx.beginPath();ctx.arc(s*(reach+10),lift-4,11,0,7);ctx.fill();
+   ctx.strokeStyle=trim;ctx.lineWidth=3;ctx.beginPath();ctx.arc(s*(reach+10),lift-4,11,0,7);ctx.stroke()}
+ }
+ ctx.fillStyle=skin;ctx.beginPath();ctx.arc(0,-50,16,0,7);ctx.fill(); // head
+ ctx.fillStyle=hair;ctx.beginPath();ctx.arc(0,-56,16,Math.PI*.95,Math.PI*2.05);ctx.fill();
+ ctx.fillRect(-16,-58,32,7);
+ ctx.fillStyle='rgba(0,0,0,.55)';
+ ctx.beginPath();ctx.arc(-5.5,-49,1.8,0,7);ctx.arc(5.5,-49,1.8,0,7);ctx.fill();
  ctx.restore();
 }
-function drawBall(px,py,r){
- const b=ballStyle();
- ctx.save();ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.fillStyle=b.base;ctx.fill();ctx.clip();
+function drawBall(px,py,r,spin=0){
+ shadow(px,Math.min(H-14,py+r+16),r*.95,.30);
+ ctx.save();ctx.translate(px,py);ctx.rotate(spin);
+ const g=ctx.createRadialGradient(-r*.35,-r*.4,r*.15,0,0,r*1.05);
+ const b=ballStyle();g.addColorStop(0,'#ffffff');g.addColorStop(.55,b.base);g.addColorStop(1,'#8b93a1');
+ ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fillStyle=g;ctx.fill();ctx.clip();
  ctx.fillStyle=b.patch;
- for(const [dx,dy] of [[0,0],[-.8,-.5],[.8,-.5],[-.7,.65],[.7,.65],[0,-1]]){
-  ctx.beginPath();ctx.arc(px+dx*r,py+dy*r,r*.38,0,7);ctx.fill();
+ for(const [dx,dy] of [[0,0],[-.85,-.45],[.85,-.45],[-.65,.75],[.65,.75],[0,-1.05]]){
+  ctx.beginPath();
+  for(let i=0;i<5;i++){const a=i/5*Math.PI*2-Math.PI/2;
+   const vx=dx*r+Math.cos(a)*r*.34,vy=dy*r+Math.sin(a)*r*.34;
+   i?ctx.lineTo(vx,vy):ctx.moveTo(vx,vy)}
+  ctx.closePath();ctx.fill();
  }
- ctx.restore();ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.strokeStyle='#00000055';ctx.stroke();
+ ctx.restore();
+ ctx.save();ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.strokeStyle='rgba(10,14,22,.45)';ctx.lineWidth=1.5;ctx.stroke();
+ ctx.beginPath();ctx.ellipse(px-r*.36,py-r*.42,r*.30,r*.16,-.6,0,7);
+ ctx.fillStyle='rgba(255,255,255,.75)';ctx.fill();ctx.restore();
+}
+// Guide: dotted trajectory from the spot to the predicted placement, a
+// spray ellipse that grows outside the sweet spot, and a risk label.
+function drawGuide(){
+ const pred=predictShot(aim,power),t=goalXY(aim.x,aim.y);
+ const col=pred.risk==='sweet'?'#37d67a':pred.risk==='tight'?'#fbe122':'#ff5a4d';
+ ctx.save();
+ ctx.strokeStyle=col;ctx.lineWidth=3.5;ctx.setLineDash([2,11]);ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(SPOT.px,SPOT.py);
+ ctx.quadraticCurveTo((SPOT.px+t.px)/2,Math.min(SPOT.py,t.py)-70,t.px,t.py);ctx.stroke();
+ ctx.setLineDash([]);
+ // spray ellipse = where it could actually land at this power
+ const rx=Math.max(9,pred.spray*GOAL.w/2),ry=Math.max(7,pred.spray*.8*GOAL.h);
+ ctx.fillStyle=col+'2e';ctx.strokeStyle=col;ctx.lineWidth=2;
+ ctx.beginPath();ctx.ellipse(t.px,t.py,rx,ry,0,0,7);ctx.fill();ctx.stroke();
+ // target ring + centre dot (predicted placement)
+ ctx.lineWidth=3;ctx.beginPath();ctx.arc(t.px,t.py,15,0,7);ctx.stroke();
+ ctx.fillStyle=col;ctx.beginPath();ctx.arc(t.px,t.py,4,0,7);ctx.fill();
+ // label chip
+ const label=preview?'RELEASE TO SHOOT HERE':pred.risk==='sweet'?'SWEET SPOT':pred.risk==='tight'?'TIGHT — POST RISK':pred.risk==='overhit'?'OVERHIT — SPRAY RISK':'WIDE';
+ ctx.font='900 13px Arial';const w=ctx.measureText(label).width+20;
+ const lx=Math.max(8,Math.min(W-w-8,t.px-w/2)),ly=Math.max(8,t.py-ry-40);
+ ctx.fillStyle='rgba(6,10,18,.82)';rr(ctx,lx,ly,w,24,12);ctx.fill();
+ ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+ ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(label,lx+w/2,ly+16);
+ ctx.restore();
+}
+function drawNetRipple(now){
+ if(!impact)return;
+ const age=(now-impact.at)/1100;if(age>=1){impact=null;return}
+ const c=goalXY(impact.x,impact.y);
+ ctx.save();ctx.strokeStyle=`rgba(255,255,255,${.65*(1-age)})`;ctx.lineWidth=2;
+ for(let i=1;i<=3;i++){const r=age*120*i/2+8;
+  ctx.beginPath();ctx.ellipse(c.px,c.py,r,r*.72,0,0,7);ctx.stroke()}
+ ctx.restore();
+}
+function drawParticles(now){
+ particles=particles.filter(p=>now-p.at<1300);
+ for(const p of particles){
+  const t=(now-p.at)/1000;
+  ctx.save();ctx.globalAlpha=Math.max(0,1-t/1.3);ctx.fillStyle=p.c;
+  ctx.translate(p.x+p.vx*t,p.y+p.vy*t+300*t*t);ctx.rotate(t*7+p.r);
+  ctx.fillRect(-p.r,-p.r/2,p.r*2,p.r);ctx.restore();
+ }
 }
 function draw(){
- ctx.clearRect(0,0,W,H);
- // crowd + floodlights
- ctx.fillStyle='#141a26';ctx.fillRect(0,0,W,150);
- for(let i=0;i<260;i++){const x=(i*73)%W,y=12+(i*37)%120;ctx.fillStyle=['#da291c','#f5f0e8','#fbe122','#5b7fa6'][i%4];ctx.fillRect(x,y,4,6)}
- ctx.fillStyle='#fff8d6';for(const x of [70,W-70]){ctx.beginPath();ctx.arc(x,36,16,0,7);ctx.fill()}
- // pitch
- for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#14532d':'#176b3a';ctx.fillRect(0,150+i*57,W,57)}
- ctx.strokeStyle='#ffffff88';ctx.lineWidth=3;
- ctx.beginPath();ctx.moveTo(60,H);ctx.lineTo(GOAL.x,GOAL.y+GOAL.h);ctx.moveTo(W-60,H);ctx.lineTo(GOAL.x+GOAL.w,GOAL.y+GOAL.h);ctx.stroke();
- // goal + net
- ctx.fillStyle='#ffffff14';ctx.fillRect(GOAL.x,GOAL.y,GOAL.w,GOAL.h);
- ctx.strokeStyle='#ffffff33';ctx.lineWidth=1;
- for(let x=GOAL.x;x<=GOAL.x+GOAL.w;x+=30){ctx.beginPath();ctx.moveTo(x,GOAL.y);ctx.lineTo(x,GOAL.y+GOAL.h);ctx.stroke()}
- for(let y=GOAL.y;y<=GOAL.y+GOAL.h;y+=30){ctx.beginPath();ctx.moveTo(GOAL.x,y);ctx.lineTo(GOAL.x+GOAL.w,y);ctx.stroke()}
- ctx.strokeStyle='#fff';ctx.lineWidth=7;ctx.strokeRect(GOAL.x,GOAL.y,GOAL.w,GOAL.h);
+ if(!bg)renderBg();
+ ctx.drawImage(bg,0,0);
+ const now=performance.now();
+ drawNetRipple(now);
  if(!match)return;
  const k=keeper(),saving=match.phase==='save'||(anim&&anim.kind==='save');
- // keeper (theirs when you shoot, you in kit colours when you save)
  let diveX=0,diveY=0;
  if(anim){const e=Math.min(1,anim.t*1.6),d=anim.result.dive,c=goalXY(d.x,d.y);
-  diveX=(c.px-W/2)*e*.82;diveY=(c.py-(GOAL.y+GOAL.h-70))*e*.55}
- drawFigure(W/2,GOAL.y+GOAL.h-70,1.15,saving?kit().shirt:k.shirt,saving?kit().trim:k.trim,diveX,diveY);
- // aim target
+  diveX=(c.px-W/2)*e*.82;diveY=(c.py-(GOAL.y+GOAL.h-78))*e*.55}
+ drawFigure(W/2,GOAL.y+GOAL.h-78,1.18,saving?kit().shirt:k.shirt,saving?kit().trim:k.trim,
+  {diveX,diveY,gloves:true,shorts:saving?kit().shorts:'#14181f'});
  if(match.phase==='shoot'&&!anim){
-  const t=goalXY(aim.x,aim.y);
-  ctx.strokeStyle='#fbe122';ctx.lineWidth=3;
-  ctx.beginPath();ctx.arc(t.px,t.py,17,0,7);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(t.px-24,t.py);ctx.lineTo(t.px+24,t.py);ctx.moveTo(t.px,t.py-24);ctx.lineTo(t.px,t.py+24);ctx.stroke();
+  drawGuide();
+  drawFigure(SPOT.px-104,SPOT.py-38,.92,kit().shirt,kit().trim,{gloves:false,shorts:kit().shorts});
  }
- // ball: on the spot, or flying to the result
  if(anim){
   const e=Math.min(1,anim.t),r=anim.result,end=goalXY(Math.max(-1.25,Math.min(1.25,r.x)),Math.max(-.1,Math.min(1.2,r.y)));
-  const px=W/2+(end.px-W/2)*e,py=(H-62)+(end.py-(H-62))*e-Math.sin(e*Math.PI)*26;
-  drawBall(px,py,30-17*e);
- }else drawBall(W/2,H-62,30);
- // taker hint in your kit
- if(match.phase==='shoot'&&!anim)drawFigure(W/2-95,H-92,.8,kit().shirt,kit().trim);
+  for(let i=3;i>=1;i--){ // motion trail
+   const te=Math.max(0,e-i*.045);
+   ctx.save();ctx.globalAlpha=.16-i*.035;
+   drawBall(SPOT.px+(end.px-SPOT.px)*te,SPOT.py+(end.py-SPOT.py)*te-Math.sin(te*Math.PI)*26,30-17*te,te*7);
+   ctx.restore();
+  }
+  drawBall(SPOT.px+(end.px-SPOT.px)*e,SPOT.py+(end.py-SPOT.py)*e-Math.sin(e*Math.PI)*26,30-17*e,e*7);
+ }else drawBall(SPOT.px,SPOT.py,29);
+ drawParticles(now);
 }
 function loop(t){
  if(!active||panel.classList.contains('hide')||mode!=='play')return stop();
@@ -254,24 +413,37 @@ const toGoal=e=>{const r=canvas.getBoundingClientRect();
 canvas.addEventListener('pointerdown',e=>{
  if(mode!=='play'||!overlay.hidden||e.button!==0)return;
  e.preventDefault();ensureAudio();canvas.setPointerCapture(e.pointerId);canvas.focus({preventScroll:true});
- gesture={id:e.pointerId,...toGoal(e),at:performance.now()};
+ gesture={id:e.pointerId,...toGoal(e),at:performance.now(),prevAim:{...aim},prevPower:power};
+});
+// Live guide while flicking: preview uses the exact flickToShot mapping
+// release will use, so the dotted line is where the ball is going.
+canvas.addEventListener('pointermove',e=>{
+ if(!gesture||e.pointerId!==gesture.id||mode!=='play'||match.phase!=='shoot'||anim)return;
+ const cur=toGoal(e),dx=cur.px-gesture.px,dy=cur.py-gesture.py;
+ if(Math.hypot(dx,dy)<18||dy>-24){preview=null;aim={...gesture.prevAim};power=gesture.prevPower;updateHud();draw();return}
+ const shot=flickToShot(dx,dy,performance.now()-gesture.at);
+ aim=shot.aim;power=shot.power;preview=shot;updateHud();draw();
 });
 canvas.addEventListener('pointerup',e=>{
  if(!gesture||e.pointerId!==gesture.id||mode!=='play')return;
  const end=toGoal(e),dx=end.px-gesture.px,dy=end.py-gesture.py,dt=Math.max(30,performance.now()-gesture.at);
- const dist=Math.hypot(dx,dy);gesture=null;
+ const dist=Math.hypot(dx,dy),prevAim=gesture.prevAim,prevPower=gesture.prevPower;
+ gesture=null;preview=null;
  if(match.phase!=='shoot'||anim)return;
  if(dist<18){ // tap to aim
   aim={x:Math.max(-1.05,Math.min(1.05,(end.px-GOAL.x)/GOAL.w*2-1)),
        y:Math.max(0,Math.min(1.05,1-(end.py-GOAL.y)/GOAL.h))};
-  draw();return;
+  power=prevPower;updateHud();draw();return;
  }
- if(dy>-40)return; // must flick upward
- aim={x:Math.max(-1.1,Math.min(1.1,dx/230)),y:Math.max(.02,Math.min(1.08,-dy/300))};
- power=Math.max(.25,Math.min(1,dist/dt*1.15));
+ if(dy>-40){aim=prevAim;power=prevPower;updateHud();draw();return} // must flick upward
+ const shot=flickToShot(dx,dy,dt); // same mapping the guide previewed
+ aim=shot.aim;power=shot.power;
  shoot();
 });
-canvas.addEventListener('pointercancel',()=>gesture=null);
+canvas.addEventListener('pointercancel',()=>{
+ if(gesture){aim={...gesture.prevAim};power=gesture.prevPower}
+ gesture=null;preview=null;updateHud();draw();
+});
 window.addEventListener('keydown',e=>{
  if(!active||panel.classList.contains('hide'))return;e.stopImmediatePropagation();
  if(e.code==='Tab'&&!overlay.hidden){const bs=[...overlay.querySelectorAll('button')];

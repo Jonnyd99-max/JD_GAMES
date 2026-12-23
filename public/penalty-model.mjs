@@ -61,11 +61,39 @@ export function keeperDive(keeper,history,rng=Math.random,aimZone=null){
  return {zone,x:clamp(c.x+(rng()*2-1)*spread,-1,1),y:clamp(c.y+(rng()*2-1)*spread*.7,0,1)};
 }
 
+// Power sweet spot: inside it the ball goes (almost) exactly where the
+// guide line points. Spray only really grows when you overhit past it,
+// so a flick is predictable — wide means you aimed/leathered it wide.
+export const POWER_SWEET={min:.45,max:.82};
+export function sprayFor(power){
+ const p=clamp(power,0,1),over=Math.max(0,p-POWER_SWEET.max);
+ return .012+over*over*1.4+(p>.92?.025:0);
+}
+// What the guide line shows: predicted placement is the aim itself, with
+// a spray radius the player can see grow as power leaves the sweet spot.
+export function predictShot(aim,power){
+ const p=clamp(power,0,1),spray=sprayFor(p);
+ const onTarget=Math.abs(aim.x)<=1&&aim.y>=0&&aim.y<=1;
+ const safe=onTarget&&Math.abs(aim.x)+spray<=1&&aim.y+spray*.8<=1;
+ return {x:aim.x,y:aim.y,power:p,spray,onTarget,safe,
+  risk:!onTarget?'wide':p>POWER_SWEET.max?'overhit':safe?'sweet':'tight',
+  zone:zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1))};
+}
+// Flick mapping, shared by live preview and release so the shot you
+// release is the shot the guide showed: sideways travel places it,
+// upward travel sets height, flick speed sets power. Monotonic in all
+// three, so small flick changes make small placement changes.
+export function flickToShot(dx,dy,dtMs){
+ const dist=Math.hypot(dx,dy),dt=Math.max(30,dtMs||0);
+ return {aim:{x:clamp(dx/260,-1.08,1.08),y:clamp(.06+(-dy-40)/330,.02,1.06)},
+  power:clamp(.18+dist/dt*.45,.25,1)}; // ordinary flick lands in the sweet spot
+}
+
 // Resolve a player shot. power 0..1: more power beats the keeper to the
-// corner but sprays the aim; extreme placement risks post/miss.
+// corner; spray is tiny in the sweet spot and grows only on overhit.
 export function resolveShot(keeper,aim,power,history,rng=Math.random){
  const p=clamp(power,0,1);
- const spray=(p*p)*.16+(p>.92?.08:0);
+ const spray=sprayFor(p);
  const x=aim.x+(rng()*2-1)*spray,y=aim.y+(rng()*2-1)*spray*.8;
  const dive=keeperDive(keeper,history,rng,zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1)));
  if(Math.abs(x)>1||y>1||y<0){
