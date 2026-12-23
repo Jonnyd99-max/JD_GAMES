@@ -148,6 +148,11 @@
   badgeUrl.search=new URL(document.currentScript.src).search;
   badgeScript.type='module';badgeScript.src=badgeUrl.href;
   document.head.appendChild(badgeScript);
+  const penaltyScript=document.createElement('script');
+  const penaltyUrl=new URL('penalty.js',document.currentScript.src);
+  penaltyUrl.search=new URL(document.currentScript.src).search;
+  penaltyScript.type='module';penaltyScript.src=penaltyUrl.href;
+  document.head.appendChild(penaltyScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
