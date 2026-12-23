@@ -74,6 +74,7 @@ card.onclick=()=>{window.showMenu();active=true;window.show('darts');showMenu()}
 
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function renderSound(){$('[data-drt="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 function renderMenu(){
  const st=save.stats;
  $('.drt-record').textContent=`${save.champion?'🏆 CHAMPION · ':''}RIVALS UNLOCKED ${save.unlocked+1}/8 · WON ${st.wins}/${st.matches} · 3-DART AVG ${M.playerAverage(st).toFixed(1)} · 180s ${st.max180} · CHECKOUT ${M.checkoutPct(st).toFixed(0)}%${st.bestLeg?` · BEST LEG ${st.bestLeg} DARTS`:''}`;
@@ -337,7 +338,7 @@ panel.addEventListener('click',e=>{
  const id=btn.dataset.drt;
  if(id==='home'){stopTimers();active=false;window.show('home');card.focus({preventScroll:true})}
  else if(id==='menu'){overlay.hidden=true;showMenu()}
- else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
+ else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
  else if(id==='throw'){ensureAudio();const shot=tapShot(e.timeStamp);throwPlayerDart(shot,shot.sigma)}
  else if(id==='rematch'){overlay.hidden=true;startMatch(match.rivalIndex)}

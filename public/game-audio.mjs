@@ -136,6 +136,7 @@ export function installGameAudio(){
  const style=document.createElement('style');style.textContent='.bar .sound-toggle{font-size:10px;white-space:nowrap;padding:6px 8px}';document.head.append(style);
  const unlock=()=>{if(!muted&&!document.hidden)sound.unlock()};
  document.addEventListener('pointerdown',unlock,true);document.addEventListener('keydown',unlock,true);
+ document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;sound.setMuted(muted);render()});
  document.addEventListener('jd:race-start',()=>{active=true;sound.stop();sound.play('ready')});
  document.addEventListener('jd:countdown',e=>{if(active&&!document.hidden&&!blurred)sound.play(e.detail)});
  document.addEventListener('jd:engine',e=>{if(active&&!document.hidden&&!blurred)sound.update(e.detail.rpm,e.detail.throttle,e.detail.nitro,{burnout:e.detail.burnout,tyreTemp:e.detail.tyreTemp})});

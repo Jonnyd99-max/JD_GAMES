@@ -5,6 +5,13 @@ quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
 local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon, Darts 501, 8-Ball Pool and The King's Game chess.
 
+The landing page is an arcade hub over all eight games: Continue Playing
+(last played, or furthest unfinished progress), real wins/streak/champions
+totals and per-card progress read from each game's existing local save,
+search plus category filters, and a shared sound toggle. The hub only writes
+its own `jd-home-v1` last-played key and the shared `jd-sound-muted` key; game
+cards, launch wiring and saves are untouched.
+
 ## Badge Breaker
 
 Breakout-style: 50 levels (20 club crests, 30 national flags), Manchester
