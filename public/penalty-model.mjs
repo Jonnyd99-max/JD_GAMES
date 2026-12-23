@@ -46,9 +46,9 @@ export function keeperDive(keeper,history,rng=Math.random,aimZone=null){
  for(const z of history||[])if(z>=0&&z<6)counts[z]++;
  const total=counts.reduce((a,b)=>a+b,0);
  let zone;
- if(aimZone!==null&&rng()<keeper.skill*.38){
-  zone=aimZone; // anticipation: top keepers read the run-up itself
- }else if(total&&rng()<keeper.reads){
+ // No telepathy: keeper only uses prior kicks (aimZone is accepted for
+ // API compatibility but deliberately ignored — it is not visible pre-shot).
+ if(total&&rng()<keeper.reads){
   // Weighted pick from your habits — repeat yourself and he knows.
   let r=rng()*total;zone=0;
   while(zone<5&&(r-=counts[zone])>=0)zone++;
@@ -57,7 +57,7 @@ export function keeperDive(keeper,history,rng=Math.random,aimZone=null){
   const weights=[3,2.4,3,2,1.4,2];let r=rng()*weights.reduce((a,b)=>a+b,0);zone=0;
   while(zone<5&&(r-=weights[zone])>=0)zone++;
  }
- const c=zoneCentre(zone),spread=.27-.19*keeper.skill;
+ const c=zoneCentre(zone),spread=.27-.22*keeper.skill;
  return {zone,x:clamp(c.x+(rng()*2-1)*spread,-1,1),y:clamp(c.y+(rng()*2-1)*spread*.7,0,1)};
 }
 
@@ -74,9 +74,9 @@ export function sprayFor(power){
 export function predictShot(aim,power){
  const p=clamp(power,0,1),spray=sprayFor(p);
  const onTarget=Math.abs(aim.x)<=1&&aim.y>=0&&aim.y<=1;
- const safe=onTarget&&Math.abs(aim.x)+spray<=1&&aim.y+spray*.8<=1;
+ const safe=onTarget&&Math.abs(aim.x)+spray<=1&&aim.y+spray*.8<=1&&aim.y-spray*.8>=0;
  return {x:aim.x,y:aim.y,power:p,spray,onTarget,safe,
-  risk:!onTarget?'wide':p>POWER_SWEET.max?'overhit':safe?'sweet':'tight',
+  risk:!onTarget?'wide':p>POWER_SWEET.max?'overhit':p<POWER_SWEET.min?'soft':safe?'sweet':'tight',
   zone:zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1))};
 }
 // Flick mapping, shared by live preview and release so the shot you
@@ -98,25 +98,32 @@ export function resolveShot(keeper,aim,power,history,rng=Math.random){
  const dive=keeperDive(keeper,history,rng,zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1)));
  if(Math.abs(x)>1||y>1||y<0){
   const post=Math.abs(Math.abs(x)-1)<.07&&y>=0&&y<=1;
-  return {outcome:post?'post':'miss',x,y,dive,power:p,zone:zoneOf(clamp(x,-1,1),clamp(y,0,1))};
+  return {outcome:post?'post':'miss',x,y,dive,power:p,aimZone:zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1)),zone:zoneOf(clamp(x,-1,1),clamp(y,0,1))};
  }
  const dist=Math.hypot(x-dive.x,(y-dive.y)*1.15);
  // Save radius grows with skill, shrinks with power and corner placement.
  const placement=Math.min(1,Math.abs(x)*.7+y*.45);
- const reach=(.44+.44*keeper.skill)*(1-.34*p)*(1-.40*placement);
- if(dist<reach)return {outcome:'saved',x,y,dive,power:p,zone:zoneOf(x,y)};
+ const reach=(.35+1.35*keeper.skill)*(1-.34*p)*(1-.40*placement);
+ if(dist<reach)return {outcome:'saved',x,y,dive,power:p,aimZone:zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1)),zone:zoneOf(x,y)};
  const topBins=Math.abs(x)>.72&&y>.68;
- return {outcome:'goal',x,y,dive,power:p,zone:zoneOf(x,y),topBins};
+ return {outcome:'goal',x,y,dive,power:p,aimZone:zoneOf(clamp(aim.x,-1,1),clamp(aim.y,0,1)),zone:zoneOf(x,y),topBins};
 }
 
 // AI taker shot at your keeper: better teams place it wider/harder,
 // sometimes miss. Player dives to a zone; save if dive point is close.
-export function resolveAiShot(keeper,diveZone,rng=Math.random){
+// Visible run-up cue: lean side/height is right ~75% of the time, so
+// reading it beats guessing but is never certain.
+export function aiCue(keeper,rng=Math.random){
+ return {side:rng()<.5?-1:1,high:rng()<.4,reliability:.75};
+}
+export function resolveAiShot(keeper,diveZone,rng=Math.random,cue=null){
  const skill=keeper.skill;
  const missChance=.10-.06*skill;
- const side=rng()<.5?-1:1;
- const x=side*(.35+rng()*(.45+.25*skill))+(rng()<missChance?side*.35:0);
- const y=rng()<.35?.55+rng()*.4:rng()*.5;
+ const followCue=cue&&rng()<(cue.reliability??.75);
+ const side=followCue?cue.side:(rng()<.5?-1:1);
+ const central=!followCue&&rng()<.22;
+ const x=central?(rng()*2-1)*.3:side*(.35+rng()*(.45+.25*skill))+(rng()<missChance?side*.35:0);
+ const y=followCue?(cue.high?.58+rng()*.34:rng()*.48):(rng()<.35?.55+rng()*.4:rng()*.5);
  const c=zoneCentre(diveZone);
  const dive={zone:diveZone,x:c.x,y:c.y};
  if(Math.abs(x)>1||y>1)return {outcome:'miss',x,y,dive};
@@ -144,7 +151,7 @@ export function matchDecided(m){
  return null;
 }
 export function applyPlayerShot(m,result){
- m.player.push(result.outcome);m.history.push(result.zone);
+ m.player.push(result.outcome);m.history.push(result.aimZone??result.zone);
  m.streak=result.outcome==='goal'?m.streak+1:0;
  m.bestStreak=Math.max(m.bestStreak,m.streak);
  const w=matchDecided(m);
@@ -168,15 +175,16 @@ export const scoreLine=m=>({player:scored(m.player),ai:scored(m.ai)});
 export function normaliseSave(raw){
  const s=(raw&&typeof raw==='object')?raw:{};
  const beaten=clamp(Math.floor(Number(s.beaten)||0),0,KEEPERS.length);
- const goals=Math.max(0,Math.floor(Number(s.goals)||0));
+ const goals=Math.min(100000,Math.max(0,Math.floor(Number(s.goals)||0)));
  const kit=KITS.some(k=>k.id===s.kit&&beaten>=k.need)?s.kit:'home';
  const ball=BALLS.some(b=>b.id===s.ball&&goals>=b.need)?s.ball:'classic';
  return {beaten,goals,trophies:Math.max(0,Math.floor(Number(s.trophies)||0)),
   bestStreak:Math.max(0,Math.floor(Number(s.bestStreak)||0)),
   matches:Math.max(0,Math.floor(Number(s.matches)||0)),
-  wins:Math.max(0,Math.floor(Number(s.wins)||0)),kit,ball};
+  wins:Math.min(Math.max(0,Math.floor(Number(s.matches)||0)),Math.max(0,Math.floor(Number(s.wins)||0))),kit,ball};
 }
 export function recordMatch(save,match){
+ if(match.recorded)return normaliseSave(save);match.recorded=true;
  const s=normaliseSave(save);
  s.matches++;s.goals+=scored(match.player);
  s.bestStreak=Math.max(s.bestStreak,match.bestStreak||0);

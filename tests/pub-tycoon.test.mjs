@@ -40,7 +40,7 @@ test('events multiply, expire, and cool down',()=>{
  assert.ok(startEvent(s,'quiz',T0+300000));
 });
 test('offline earnings capped at 8h and half rate',()=>{
- const s=createPub(T0);s.cash=1e6;buyStaff(s,'manager');s.lastSeen=T0;
+ const s=createPub(T0);s.cash=1e6;buyStaff(s,'manager');s.stock.lager=1e7;s.lastSeen=T0;
  const ips=incomePerSecond(s,T0);
  const r=offlineEarnings(s,T0+48*3600*1000);
  assert.equal(r.capped,true);assert.equal(r.seconds,OFFLINE_CAP_SECONDS);

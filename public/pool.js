@@ -38,10 +38,10 @@ panel.innerHTML=`<header><button class="pl-btn" data-pl="home">‹ JD GAMES</but
  <div class="pl-menu">
   <p class="pl-eyebrow">SOLIDS · STRIPES · BLACK LAST</p>
   <h1>8-BALL<br><em>POOL</em></h1>
-  <p class="pl-copy">Drag on the table to aim — the guide line shows the ghost ball, where your target is heading and where the cue will deflect. Set power with the slider (or drag back and release to strike), add top, back or side spin, then SHOOT. Pot your group, then the black. Fouls give ball in hand. Eight fictional club rivals, first to the frames shown. Or play <b>Smash Prize</b> against the clock and spend your coins in the <b>Cue Shop</b>.</p>
+  <p class="pl-copy">Drag on the table to aim — the guide line shows the ghost ball, first contact, with approximate target/deflection lines after contact. Set power with the slider (or drag back and release to strike), add top, back or side spin, then SHOOT. Pot your group, then the black. Fouls give ball in hand. Eight fictional club rivals, first to the frames shown. Or play <b>Smash Prize</b> against the clock and spend your coins in the <b>Cue Shop</b>.</p>
   <p class="pl-record"></p>
   <div class="pl-modes">
-   <button class="pl-mode-card smash" data-smash="1"><small>⏱ 60 SECONDS · ANY BALL COUNTS</small><b>💥 SMASH PRIZE</b><span>Break, pot as many as you can, chase combos and prize tiers. Clearing the rack adds 10 seconds. Coins for every tier — no entry fee.</span><strong class="pl-smash-best"></strong></button>
+   <button class="pl-mode-card smash" data-smash="1"><small>⏱ 60 SECONDS · ANY BALL COUNTS</small><b>💥 SMASH PRIZE</b><span>Break, pot as many as you can, chase combos and prize tiers. Clearing the rack adds 10 seconds. Coins for every tier incl. 10 participation coins — no entry fee.</span><strong class="pl-smash-best"></strong></button>
   </div>
   <div class="pl-ladder"></div>
   <section class="pl-shop" aria-label="Cue shop">
@@ -50,7 +50,7 @@ panel.innerHTML=`<header><button class="pl-btn" data-pl="home">‹ JD GAMES</but
    <p class="pl-coins" role="status"></p>
    <div class="pl-cues"></div>
   </section>
-  <p class="pl-note">Simplified club rules: open table until the first legal pot after the break, wrong ball first / no cushion / cue potted are fouls, black early or with a foul loses the frame. Progress is stored on this browser, separately from the other JD games.</p>
+  <p class="pl-note">House rules: open table until first legal pot after break; black on break is re-spotted; wrong ball first / no cushion / cue potted are fouls (ball in hand); black early or with a foul loses frame. Guide post-contact lines are approximate. Cue pocket-luck never applies to cue ball or black, and its ring is drawn round pockets. Progress is stored on this browser, separately from the other JD games.</p>
   <p class="pl-storage" role="status"></p>
  </div>
  <div class="pl-play" hidden>
@@ -84,8 +84,9 @@ if(slot)slot.replaceWith(card);else document.querySelector('#home .games')?.appe
 card.onclick=()=>{window.showMenu();active=true;window.show('pool');showMenu()};
 
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
+function refreshSave(){try{const raw=localStorage.getItem(M.SAVE_KEY);if(raw)save=M.normaliseSave(JSON.parse(raw))}catch{}}
 function renderSound(){$('[data-pl="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
-const equippedCue=()=>M.cueById(save.equippedCue);
+let runCue=null;const equippedCue=()=>runCue||M.cueById(save.equippedCue);
 function renderMenu(){
  const st=save.stats,cue=equippedCue();
  $('.pl-record').textContent=`${save.champion?'🏆 CHAMPION · ':''}🪙 ${save.coins} COINS · CUE: ${cue.name.toUpperCase()} · RIVALS ${save.unlocked+1}/8 · WON ${st.wins}/${st.matches} · FRAMES ${st.framesWon} · BALLS POTTED ${st.ballsPotted}`;
@@ -112,13 +113,14 @@ function renderMenu(){
 
 // --- Match flow ------------------------------------------------------------
 let match=null,phase='idle',aimAngle=0,power=.45,spin={x:0,y:0},anim=null,timers=[],bannerTimer=0;
-let mode='match',smash=null,smashTimer=0;
+let mode='match',smash=null,smashTimer=0,smashDeadline=0,smashPausedAt=0;
 let clearance=0;
 const later=(fn,ms)=>{const t=setTimeout(fn,ms);timers.push(t);return t};
 function stopTimers(){timers.forEach(clearTimeout);timers=[]}
 const rival=()=>M.RIVALS[match.rivalIndex];
 const frame=()=>match.frame;
-function showMenu(){stopTimers();clearInterval(smashTimer);anim=null;phase='idle';mode='match';smash=null;$('.pl-menu').hidden=false;$('.pl-play').hidden=true;renderMenu()}
+function showMenu(){if(mode==='smash'&&smash&&!smash.finished&&phase!=='anim')endSmash(true);
+ stopTimers();clearInterval(smashTimer);anim=null;phase='idle';mode='match';smash=null;runCue=null;$('.pl-menu').hidden=false;$('.pl-play').hidden=true;renderMenu()}
 function banner(text,ms=1600){
  const b=$('.pl-banner');b.textContent=text;b.classList.add('show');
  clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>b.classList.remove('show'),ms);
@@ -165,7 +167,7 @@ function updateHud(){
  $('[data-pl="shoot"]').disabled=phase!=='player';
 }
 function startMatch(i){
- mode='match';smash=null;clearInterval(smashTimer);
+ mode='match';smash=null;clearInterval(smashTimer);runCue=M.cueById(save.equippedCue);
  match=M.newMatch(i);clearance=0;
  $('.pl-menu').hidden=true;$('.pl-play').hidden=false;overlay.hidden=true;
  $('.pl-round').textContent=`${rival().round.toUpperCase()} · FIRST TO ${rival().frames} FRAME${rival().frames>1?'S':''}`;
@@ -174,7 +176,7 @@ function startMatch(i){
  beginTurn('Your break — drag to aim, power up and SHOOT');
 }
 function startSmash(){
- mode='smash';smash=M.newSmash();clearance=0;power=.85;spin={x:0,y:0};
+ mode='smash';smash=M.newSmash();runCue=M.cueById(save.equippedCue);smashDeadline=performance.now()+60000;clearance=0;power=.85;spin={x:0,y:0};
  match={rivalIndex:0,frames:[0,0],frameNo:1,winner:null,frame:M.newFrame(0)};
  $('.pl-menu').hidden=true;$('.pl-play').hidden=false;overlay.hidden=true;
  $('.pl-round').textContent='💥 SMASH PRIZE · 60 SECONDS';
@@ -184,13 +186,13 @@ function startSmash(){
  beginTurn('Smash the break — any ball counts, combos multiply points!');
  clearInterval(smashTimer);
  smashTimer=setInterval(()=>{
-  if(!active||mode!=='smash'||!smash||smash.finished||!overlay.hidden)return;
-  smash.timeLeft=Math.max(0,smash.timeLeft-.25);
+  if(!active||mode!=='smash'||!smash||smash.finished||!overlay.hidden||document.hidden)return;
+  smash.timeLeft=Math.max(0,(smashDeadline-performance.now())/1000);
   updateHud();
   if(smash.timeLeft<=0&&phase==='player')endSmash();
- },250);
+ },100);
 }
-function endSmash(){
+function endSmash(silent=false){
  if(!smash||smash.finished)return;
  smash.finished=true;phase='over';clearInterval(smashTimer);
  const prize=M.smashPrize(smash.score);
@@ -199,6 +201,7 @@ function endSmash(){
  if(smash.score>save.smashBest.score)
   save.smashBest={score:smash.score,ballsPotted:smash.ballsPotted,coins};
  persist();updateHud();draw();
+ if(silent)return;
  if(prize.coins>=90)winSound();
  showDialog(`💥 ${prize.name.toUpperCase()} PRIZE!`,
   `${smash.score} points · ${smash.ballsPotted} balls potted · best combo ×${smash.bestCombo} · ${smash.racksCleared} rack${smash.racksCleared===1?'':'s'} cleared. You earned 🪙 ${coins} coins${equippedCue().coinBonus?' (cue bonus included)':''}. Balance: 🪙 ${save.coins}.`,
@@ -232,16 +235,17 @@ function playShot(shot,byPlayer){
   else if(e.type==='pot')later(potSound,Math.min(at,totalMs));
   else if(e.type==='rail')later(cushionSound,Math.min(at,totalMs));
  }
- let i=0;
+ const animStart=performance.now();
  const tick=()=>{
   if(!active||phase!=='anim')return;
+  const i=Math.floor((performance.now()-animStart)/1000*60); // frames are 1/60s sim steps, any refresh rate
   anim=result.frames[Math.min(i,result.frames.length-1)];
   draw();
-  i+=2;
-  if(i<result.frames.length+2){requestAnimationFrame(tick);return}
+  if(i<result.frames.length){requestAnimationFrame(tick);return}
   anim=null;
   if(mode==='smash'){
-   const folded=M.applySmashShot(smash,result);smash=folded.run;
+   smash.timeLeft=Math.max(0,(smashDeadline-performance.now())/1000);
+   const folded=M.applySmashShot(smash,result);smash=folded.run;smashDeadline=performance.now()+smash.timeLeft*1000;
    save.stats.ballsPotted+=folded.potted.length;
    if(folded.cleared){match.frame=M.newFrame(0)}
    else{
@@ -290,13 +294,9 @@ function playShot(shot,byPlayer){
 function aiShot(){
  if(!active||phase!=='rival'||frame().winner!==null)return;
  const f=frame();
- if(f.ballInHand){ // place for the best look
-  let placed=false;
-  outer:for(let x=140;x<900;x+=40)for(let y=90;y<430;y+=40){
-   if(M.validCuePlacement(f,x,y)){const cue=M.ball(f,0);cue.x=x;cue.y=y;placed=true;break outer}
-  }
-  if(!placed){const cue=M.ball(f,0);cue.x=250;cue.y=250}
-  f.ballInHand=false;
+ if(f.ballInHand){
+  const spot=M.bestCuePlacement(f,1,rival().skill);
+  if(spot){const cue=M.ball(f,0);cue.x=spot.x;cue.y=spot.y;cue.potted=false;f.ballInHand=false}
  }
  const shot=M.chooseAiShot(f,1,rival().skill);
  setStatus(shot.safety?`${rival().name} plays safe…`:`${rival().name} goes for the ${shot.target}…`);
@@ -397,6 +397,8 @@ function draw(){
   const g=ctx.createRadialGradient(OX+p.x,OY+p.y,2,OX+p.x,OY+p.y,p.r+6);
   g.addColorStop(0,'#000');g.addColorStop(.8,'#0f172a');g.addColorStop(1,'#b45309');
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r+4,0,7);ctx.fill();
+  if(equippedCue().luck){ctx.save();ctx.strokeStyle='rgba(253,224,71,.85)';ctx.setLineDash([4,4]);
+   ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r+equippedCue().luck,0,7);ctx.stroke();ctx.restore()}
  }
  if(!match)return;
  const balls=anim||frame().balls;
@@ -411,12 +413,12 @@ function draw(){
    const vx=b.x-cue.x,vy=b.y-cue.y,along=vx*dir.x+vy*dir.y;
    if(along<=0)continue;
    const perp=Math.abs(vx*dir.y-vy*dir.x);
-   if(perp<M.TABLE.ballR*2&&along<hitDist){hit=b;hitDist=along}
+   const contact=along-Math.sqrt(Math.max(0,(M.TABLE.ballR*2)**2-perp**2));
+   if(perp<M.TABLE.ballR*2&&contact<hitDist){hit=b;hitDist=contact}
   }
   ctx.save();ctx.lineWidth=3;ctx.setLineDash([10,8]);
   if(hit){
-   const back=Math.sqrt(Math.max(0,(M.TABLE.ballR*2)**2-( (hit.x-cue.x)*dir.y-(hit.y-cue.y)*dir.x )**2));
-   const gx=cue.x+dir.x*(hitDist-back),gy=cue.y+dir.y*(hitDist-back);
+   const gx=cue.x+dir.x*hitDist,gy=cue.y+dir.y*hitDist;
    const legal=mode==='smash'||M.legalTargets(frame(),0).includes(hit.id);
    ctx.strokeStyle=legal?'rgba(74,222,128,.95)':'rgba(248,113,113,.95)';
    ctx.beginPath();ctx.moveTo(OX+cue.x,OY+cue.y);ctx.lineTo(OX+gx,OY+gy);ctx.stroke();
@@ -425,18 +427,18 @@ function draw(){
    // Target direction + cue deflection.
    const td={x:hit.x-gx,y:hit.y-gy},tl=Math.hypot(td.x,td.y)||1;td.x/=tl;td.y/=tl;
    ctx.strokeStyle='rgba(253,224,71,.95)';
-   ctx.beginPath();ctx.moveTo(OX+hit.x,OY+hit.y);ctx.lineTo(OX+hit.x+td.x*130*equippedCue().guide,OY+hit.y+td.y*130*equippedCue().guide);ctx.stroke();
+   ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(OX+hit.x,OY+hit.y);ctx.lineTo(OX+hit.x+td.x*90*equippedCue().guide,OY+hit.y+td.y*90*equippedCue().guide);ctx.stroke();
    const dot=dir.x*td.x+dir.y*td.y;
    const defl={x:dir.x-td.x*dot,y:dir.y-td.y*dot},dl=Math.hypot(defl.x,defl.y);
    if(dl>.08){ctx.strokeStyle='rgba(125,211,252,.9)';
-    ctx.beginPath();ctx.moveTo(OX+gx,OY+gy);ctx.lineTo(OX+gx+defl.x/dl*80*equippedCue().guide,OY+gy+defl.y/dl*80*equippedCue().guide);ctx.stroke()}
+    ctx.beginPath();ctx.moveTo(OX+gx,OY+gy);ctx.lineTo(OX+gx+defl.x/dl*55*equippedCue().guide,OY+gy+defl.y/dl*55*equippedCue().guide);ctx.stroke()}
    ctx.font='900 19px system-ui';ctx.textAlign='center';
    ctx.fillStyle=legal?'#4ade80':'#f87171';
-   ctx.fillText(legal?`ON THE ${hit.id}${equippedCue().luck?' ✨':''}`:`${hit.id} — FOUL BALL`,OX+hit.x,OY+hit.y-26);
+   ctx.fillText(legal?`ON THE ${hit.id} · approx after contact${equippedCue().luck?' ✨':''}`:`${hit.id} — FOUL BALL`,OX+hit.x,OY+hit.y-26);
   }else{
    ctx.strokeStyle='rgba(226,232,240,.8)';
    ctx.beginPath();ctx.moveTo(OX+cue.x,OY+cue.y);
-   ctx.lineTo(OX+cue.x+dir.x*420*equippedCue().guide,OY+cue.y+dir.y*420*equippedCue().guide);ctx.stroke();
+   ctx.lineTo(OX+cue.x+dir.x*260*equippedCue().guide,OY+cue.y+dir.y*260*equippedCue().guide);ctx.stroke();
   }
   // Cue stick behind the ball, pulled back with power.
   ctx.setLineDash([]);
@@ -462,18 +464,20 @@ let drag=null;
 const tablePoint=e=>{const r=canvas.getBoundingClientRect();
  return {x:(e.clientX-r.left)/r.width*canvas.width-OX,y:(e.clientY-r.top)/r.height*canvas.height-OY}};
 canvas.addEventListener('pointerdown',e=>{
- if(phase!=='player')return;
+ if(phase!=='player'||drag)return;
  ensureAudio();canvas.setPointerCapture(e.pointerId);
  const p=tablePoint(e),f=frame(),cue=M.ball(f,0);
- if(f.ballInHand&&M.validCuePlacement(f,p.x,p.y)){
-  cue.x=p.x;cue.y=p.y;f.ballInHand=false;
-  setStatus('Cue placed — drag to aim');draw();return;
+ if(f.ballInHand){
+  if(M.validCuePlacement(f,p.x,p.y)){cue.x=p.x;cue.y=p.y;cue.potted=false;f.ballInHand=false;
+   setStatus('Cue placed — drag to aim')}
+  else setStatus('Ball in hand — tap a clear spot to place the cue first');
+  draw();return;
  }
- drag={x0:p.x,y0:p.y,cueX:cue.x,cueY:cue.y,moved:false};
+ drag={id:e.pointerId,x0:p.x,y0:p.y,cueX:cue.x,cueY:cue.y,moved:false};
  aimAngle=Math.atan2(p.y-cue.y,p.x-cue.x);draw();
 });
 canvas.addEventListener('pointermove',e=>{
- if(!drag||phase!=='player')return;
+ if(!drag||e.pointerId!==drag.id||phase!=='player')return;
  const p=tablePoint(e),cue=M.ball(frame(),0);
  const distFromCue=Math.hypot(p.x-cue.x,p.y-cue.y);
  if(Math.hypot(p.x-drag.x0,p.y-drag.y0)>12)drag.moved=true;
@@ -489,16 +493,17 @@ canvas.addEventListener('pointermove',e=>{
  draw();
 });
 canvas.addEventListener('pointerup',e=>{
- if(!drag||phase!=='player'){drag=null;return}
+ if(!drag||e.pointerId!==drag.id||phase!=='player'){if(drag&&e.pointerId===drag.id)drag=null;return}
  const p=tablePoint(e),cue=M.ball(frame(),0);
  const dir={x:Math.cos(aimAngle),y:Math.sin(aimAngle)};
  const behind=(cue.x-p.x)*dir.x+(cue.y-p.y)*dir.y;
  const wasPull=drag.moved&&behind>55;drag=null;
  if(wasPull)shoot();
 });
-canvas.addEventListener('pointercancel',()=>{drag=null;draw()});
+canvas.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id){drag=null;draw()}});
 function shoot(){
- if(phase!=='player'||frame().winner!==null)return;
+ if(phase!=='player'||frame().winner!==null||frame().ballInHand)return;
+ if(mode==='smash'&&performance.now()>=smashDeadline){endSmash();return}
  ensureAudio();
  playShot(M.applyCuePerks({angle:aimAngle,power,spin},equippedCue()),true);
 }
@@ -519,14 +524,14 @@ panel.addEventListener('click',e=>{
  if(spinBtn){const[x,y]=spinBtn.dataset.spin.split(',').map(Number);spin={x,y};renderSpin();return}
  if(e.target.closest('[data-smash]')){ensureAudio();startSmash();return}
  const buyBtn=e.target.closest('[data-buy-cue]');
- if(buyBtn&&!buyBtn.disabled){const r=M.buyCue(save,buyBtn.dataset.buyCue);save=r.save;persist();renderMenu();draw();return}
+ if(buyBtn&&!buyBtn.disabled&&phase==='idle'){refreshSave();const r=M.buyCue(save,buyBtn.dataset.buyCue);save=r.save;persist();renderMenu();draw();return}
  const equipBtn=e.target.closest('[data-equip-cue]');
- if(equipBtn){const r=M.equipCue(save,equipBtn.dataset.equipCue);save=r.save;persist();renderMenu();draw();return}
+ if(equipBtn&&phase==='idle'){refreshSave();const r=M.equipCue(save,equipBtn.dataset.equipCue);save=r.save;persist();renderMenu();draw();return}
  const rivalBtn=e.target.closest('[data-rival]');
  if(rivalBtn&&!rivalBtn.disabled){ensureAudio();startMatch(Number(rivalBtn.dataset.rival));return}
  const btn=e.target.closest('[data-pl]');if(!btn)return;
  const id=btn.dataset.pl;
- if(id==='home'){stopTimers();clearInterval(smashTimer);active=false;phase='idle';window.show('home');card.focus({preventScroll:true})}
+ if(id==='home'){if(mode==='smash'&&smash&&!smash.finished&&phase!=='anim')endSmash(true);stopTimers();clearInterval(smashTimer);active=false;phase='idle';runCue=null;window.show('home');card.focus({preventScroll:true})}
  else if(id==='menu'){overlay.hidden=true;showMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
@@ -537,5 +542,11 @@ panel.addEventListener('click',e=>{
  else if(id==='next'){overlay.hidden=true;startMatch(Math.min(M.RIVALS.length-1,match.rivalIndex+1))}
  else if(id==='next-frame')nextFrame();
  else if(id==='smash-again'){overlay.hidden=true;startSmash()}
+});
+window.addEventListener('storage',e=>{if(e.key===M.SAVE_KEY&&phase==='idle')refreshSave(),renderMenu()});
+document.addEventListener('visibilitychange',()=>{
+ if(mode!=='smash'||!smash||smash.finished)return;
+ if(document.hidden)smashPausedAt=performance.now();
+ else if(smashPausedAt){smashDeadline+=performance.now()-smashPausedAt;smashPausedAt=0}
 });
 renderSound();renderMenu();renderSpin();draw();

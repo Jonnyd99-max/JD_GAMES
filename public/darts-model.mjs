@@ -106,7 +106,7 @@ export function checkoutRoute(remaining, dartsLeft = 3) {
   const consider = route => {
     const last = route[route.length - 1];
     const cost = route.length * 1000 + (DOUBLE_PREF[last.label] ?? 20) * 10
-      + route.slice(0, -1).reduce((s, d) => s + dartPref(d), 0);
+      + route.slice(0, -1).reduce((s, d) => s + dartPref(d) + (d.isDouble ? 120 : 0), 0);
     if (cost < bestCost) { bestCost = cost; best = route; }
   };
   for (const a of ALL_DARTS) {
@@ -130,6 +130,10 @@ export function aimLabel(remaining, dartsLeft = 3) {
   if (route) return route[0];
   if (remaining <= 60 && remaining % 2 === 1) return String(Math.min(19, remaining - 32 > 0 ? remaining - 32 : 1));
   if (remaining <= 40 && remaining % 2 === 0) return 'D' + remaining / 2;
+  // No checkout: set up a friendly double, never suggest a centre-bust
+  // (e.g. T20 from 42-61 on the last dart).
+  if (remaining <= 70) { const leave = remaining - 32; if (leave >= 1 && leave <= 20) return String(leave); }
+  if (remaining <= 170 && dartsLeft === 1) return '20';
   return 'T20';
 }
 
@@ -159,9 +163,10 @@ export function swipeToShot(dx, dyUp, ms, difficulty = 'pro') {
 export function handSway(timeMs, dartIndex = 0, difficulty = 'pro') {
   const amp = difficultyOf(difficulty).sway[clamp(Math.floor(dartIndex), 0, 2)];
   const t = (Number.isFinite(timeMs) ? timeMs : 0) / 1000 + dartIndex * 1.37;
+  const pulse = Math.sin(t * 2.2), dir = t * 0.7;
   return {
-    x: Math.sin(t * 1.7) * amp + Math.sin(t * 3.9 + 1.3) * amp * 0.3,
-    y: Math.cos(t * 1.35 + 0.6) * amp * 0.78 + Math.sin(t * 3.3) * amp * 0.22,
+    x: pulse * Math.cos(dir) * amp,
+    y: pulse * Math.sin(dir) * amp * 0.85,
     amp,
   };
 }
@@ -179,7 +184,7 @@ export function tapAimShot(aim, timeMs, dartIndex = 0, difficulty = 'pro') {
     y: clamp(aim.y + sway.y, -1.18, 1.18),
     baseX: aim.x, baseY: aim.y, swayX: sway.x, swayY: sway.y, swayMag,
     sigma: d.tapSigma[idx], dartIndex: idx,
-    steady: swayMag < 0.03, sweet: swayMag < 0.03,
+    steady: swayMag < Math.max(0.022, d.sway[idx] * 0.38), sweet: swayMag < Math.max(0.022, d.sway[idx] * 0.38),
   };
 }
 
@@ -266,21 +271,31 @@ export function recordVisit(match, player, darts) {
 }
 
 // --- Save ------------------------------------------------------------------
+function cleanStats(st) {
+  const num = (v, d = 0) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : d;
+  const matches = num(st.matches), darts = num(st.darts);
+  const checkoutDarts = Math.min(darts, num(st.checkoutDarts));
+  return {
+    matches, wins: Math.min(matches, num(st.wins)), darts,
+    points: Math.min(darts * 60, num(st.points)),
+    max180: num(st.max180), ton40: num(st.ton40), ton: num(st.ton),
+    checkoutDarts, checkouts: Math.min(checkoutDarts, num(st.checkouts)),
+    bestLeg: num(st.bestLeg) >= 9 ? num(st.bestLeg) : null,
+    bestCheckout: Math.min(170, num(st.bestCheckout)),
+  };
+}
 export function normaliseSave(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const num = (v, d = 0) => Number.isFinite(v) && v >= 0 ? v : d;
   const st = s.stats && typeof s.stats === 'object' ? s.stats : {};
+  const by = s.byDifficulty && typeof s.byDifficulty === 'object' ? s.byDifficulty : {};
   return {
     difficulty: DIFFICULTIES[s.difficulty] ? s.difficulty : 'pro',
     unlocked: clamp(Math.floor(num(s.unlocked)), 0, RIVALS.length - 1),
     champion: s.champion === true,
-    stats: {
-      matches: num(st.matches), wins: num(st.wins), darts: num(st.darts),
-      points: num(st.points), max180: num(st.max180), ton40: num(st.ton40),
-      ton: num(st.ton), checkoutDarts: num(st.checkoutDarts),
-      checkouts: num(st.checkouts), bestLeg: num(st.bestLeg) || null,
-      bestCheckout: num(st.bestCheckout),
-    },
+    stats: cleanStats(st),
+    byDifficulty: Object.fromEntries(Object.keys(DIFFICULTIES).map(k =>
+      [k, cleanStats(by[k] && typeof by[k] === 'object' ? by[k] : {})])),
   };
 }
 

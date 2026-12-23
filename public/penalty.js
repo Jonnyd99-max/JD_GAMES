@@ -1,8 +1,8 @@
 const asset=name=>{const u=new URL(name,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
-const {SAVE_KEY,KEEPERS,KITS,BALLS,createMatch,resolveShot,resolveAiShot,predictShot,flickToShot,POWER_SWEET,applyPlayerShot,applyAiShot,scoreLine,normaliseSave,recordMatch,kitUnlocked,ballUnlocked}=await import(asset('penalty-model.mjs'));
+const {SAVE_KEY,KEEPERS,KITS,BALLS,createMatch,resolveShot,resolveAiShot,aiCue,predictShot,flickToShot,POWER_SWEET,applyPlayerShot,applyAiShot,scoreLine,normaliseSave,recordMatch,kitUnlocked,ballUnlocked}=await import(asset('penalty-model.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('penalty.css');document.head.appendChild(css);
 
-let save=normaliseSave(),storageNote='',active=false,mode='menu',match=null,recorded=false;
+let save=normaliseSave(),storageNote='',active=false,mode='menu',match=null,recorded=false,dialogShown=false,aiCueState=null;
 let aim={x:.68,y:.75},power=.62,charging=false,chargeDir=1,anim=null,banner='',frame=0,last=0;
 let preview=null,impact=null,particles=[]; // live flick guide, net ripple, goal confetti
 let muted=false,audioCtx=null,masterGain=null;
@@ -41,7 +41,7 @@ panel.innerHTML=`<header><button class="pen-btn" data-pen="home">‹ JD GAMES</b
  <div class="pen-menu">
   <p class="pen-eyebrow">FIVE EACH. SUDDEN DEATH. ONE CUP.</p>
   <h1>UNITED<br><em>PENALTY SHOOTOUT</em></h1>
-  <p class="pen-copy">Flick to shoot, tap the goal to aim, or hold SHOOT to charge power — the dotted guide shows exactly where it's going — keep power in the green sweet spot and it lands there; leather it past the sweet spot and it sprays. Then it's your turn in goal: pick a dive. Keepers study your habits, so don't keep going bottom-left. Beat all eight to lift the cup and unlock kits and balls.</p>
+  <p class="pen-copy">Flick to shoot, tap the goal to aim, or hold SHOOT to charge power — the dotted guide shows likely placement — keep power in the green sweet spot for the tightest spread; leather it past the sweet spot and it sprays. Keeper reads your habits, not your aim. Then it's your turn in goal: pick a dive. Keepers study your habits, so don't keep going bottom-left. Beat all eight to lift the cup and unlock kits and balls.</p>
   <p class="pen-record"></p>
   <div class="pen-ladder"></div>
   <div class="pen-row"><h2>KIT</h2><span class="pen-kits"></span></div>
@@ -61,9 +61,9 @@ panel.innerHTML=`<header><button class="pen-btn" data-pen="home">‹ JD GAMES</b
    <button class="pen-btn primary" data-pen="shoot">HOLD TO CHARGE ⚽</button>
   </div>
   <div class="pen-dive" hidden>
-   ${[3,4,5,0,1,2].map(z=>`<button class="pen-btn" data-dive="${z}">${['↙ LOW LEFT','↓ LOW CENTRE','↘ LOW RIGHT','↖ TOP LEFT','↑ TOP CENTRE','↗ TOP RIGHT'][z]}</button>`).join('')}
+   ${[3,4,5,0,1,2].map(z=>`<button class="pen-btn" data-dive="${z}">${z+1} · ${['↙ LOW LEFT','↓ LOW CENTRE','↘ LOW RIGHT','↖ TOP LEFT','↑ TOP CENTRE','↗ TOP RIGHT'][z]}</button>`).join('')}
   </div>
-  <p class="pen-note">Flick up from the ball — the guide line previews placement and power live, release to shoot where it points · tap the goal to set your target, then hold/release SHOOT · ←→↑↓ move target, hold Space to charge. Green power = sweet spot, red = spray risk.</p>
+  <p class="pen-note">Flick up from the ball — the guide line previews likely placement and power live · tap the goal to set your target, then hold/release SHOOT · ←→↑↓ move target, hold Space to charge. Green power = sweet spot, red = spray risk.</p>
  </div>`;
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('.pen-stage canvas'),ctx=canvas.getContext('2d'),overlay=$('.pen-overlay');
@@ -90,7 +90,7 @@ function stop(){cancelAnimationFrame(frame);frame=0;last=0;charging=false}
 function showMenu(){stop();mode='menu';anim=null;banner='';$('.pen-menu').hidden=false;$('.pen-play').hidden=true;overlay.hidden=true;renderMenu()}
 function begin(i){
  if(i>save.beaten)return;
- match=createMatch(i);recorded=false;mode='play';anim=null;banner='';aim={x:.68,y:.75};power=.62;preview=null;impact=null;particles=[];
+ match=createMatch(i);recorded=false;dialogShown=false;aiCueState=null;mode='play';anim=null;banner='';aim={x:.68,y:.75};power=.62;preview=null;impact=null;particles=[];
  $('.pen-menu').hidden=true;$('.pen-play').hidden=false;overlay.hidden=true;renderSound();updateHud();
  canvas.focus({preventScroll:true});draw();stop();frame=requestAnimationFrame(loop);
 }
@@ -100,9 +100,11 @@ function updateHud(){
  const s=scoreLine(match),k=keeper();
  $('.pen-score').textContent=`UNITED ${s.player}–${s.ai} ${k.club.toUpperCase()}${match.suddenDeath?' · SUDDEN DEATH':''}`;
  $('.pen-dots').textContent=`YOU ${dots(match.player)}  THEM ${dots(match.ai)}`;
+ if(match.phase==='save'&&!aiCueState)aiCueState=aiCue(k);
+ const hist=match.history,repeat=hist.length>=2&&hist.at(-1)===hist.at(-2);
  $('.pen-status').textContent=anim?'':match.phase==='shoot'
-  ?`Your kick ${match.player.length+1} — ${k.keeper} is watching your habits${match.streak>1?` · 🔥 streak ${match.streak}`:''}. Flick, or tap a target and charge.`
-  :match.phase==='save'?`Their kick ${match.ai.length+1} — you're in goal. Pick your dive!`:'';
+  ?`Your kick ${match.player.length+1} — ${k.keeper} is watching your habits${repeat?' · ⚠ keeper reads repeated corners — vary it!':''}${match.streak>1?` · 🔥 streak ${match.streak}`:''}. Flick, or tap a target and charge.`
+  :match.phase==='save'&&aiCueState?`Their kick ${match.ai.length+1} — taker leans ${aiCueState.side<0?'LEFT':'RIGHT'}, looks ${aiCueState.high?'HIGH':'LOW'} (usually honest). Pick your dive!`:'';
  $('.pen-controls').hidden=match.phase!=='shoot'||!!anim;
  $('.pen-dive').hidden=match.phase!=='save'||!!anim;
  $('.pen-banner').textContent=banner;
@@ -113,10 +115,10 @@ function dialog(title,copy,buttons){
  $('.pen-dialog-actions').innerHTML=buttons.map(([id,label])=>`<button class="pen-btn primary" data-pen="${id}">${label}</button>`).join('');
  overlay.hidden=false;$('.pen-dialog-actions button')?.focus({preventScroll:true});
 }
+function recordOnce(){if(recorded)return;recorded=true;save=recordMatch(save,match);persist()}
 function finishMatch(){
- if(recorded)return;recorded=true;
+ if(dialogShown)return;dialogShown=true;recordOnce();
  const won=match.winner==='player',s=scoreLine(match),k=keeper();
- save=recordMatch(save,match);persist();
  const cup=won&&match.keeperIndex===KEEPERS.length-1;
  const next=won&&match.keeperIndex<KEEPERS.length-1;
  dialog(cup?'🏆 CHAMPIONS!':won?'YOU WIN THE SHOOTOUT!':'OUT ON PENALTIES',
@@ -134,7 +136,7 @@ function shoot(){
 function dive(zone){
  if(mode!=='play'||!match||match.phase!=='save'||anim||!overlay.hidden)return;
  ensureAudio();kickSound();
- anim={kind:'save',result:resolveAiShot(keeper(),zone),t:0};
+ anim={kind:'save',result:resolveAiShot(keeper(),zone,Math.random,aiCueState),t:0};aiCueState=null;
  banner='';updateHud();
 }
 function settleAnim(){
@@ -151,7 +153,7 @@ function settleAnim(){
   if(result.outcome==='goal')badSound();else saveSound();
  }
  power=.62;updateHud();draw();
- if(match.phase==='done')setTimeout(()=>{if(active&&mode==='play')finishMatch()},1100);
+ if(match.phase==='done'){recordOnce();setTimeout(()=>{if(active&&mode==='play')finishMatch()},1100)}
  else setTimeout(()=>{banner='';updateHud();draw()},1100);
 }
 
@@ -308,21 +310,21 @@ function drawBall(px,py,r,spin=0){
 // spray ellipse that grows outside the sweet spot, and a risk label.
 function drawGuide(){
  const pred=predictShot(aim,power),t=goalXY(aim.x,aim.y);
- const col=pred.risk==='sweet'?'#37d67a':pred.risk==='tight'?'#fbe122':'#ff5a4d';
+ const col=pred.risk==='sweet'?'#37d67a':pred.risk==='tight'||pred.risk==='soft'?'#fbe122':'#ff5a4d';
  ctx.save();
  ctx.strokeStyle=col;ctx.lineWidth=3.5;ctx.setLineDash([2,11]);ctx.lineCap='round';
  ctx.beginPath();ctx.moveTo(SPOT.px,SPOT.py);
  ctx.quadraticCurveTo((SPOT.px+t.px)/2,Math.min(SPOT.py,t.py)-70,t.px,t.py);ctx.stroke();
  ctx.setLineDash([]);
  // spray ellipse = where it could actually land at this power
- const rx=Math.max(9,pred.spray*GOAL.w/2),ry=Math.max(7,pred.spray*.8*GOAL.h);
+ const rx=Math.max(3,pred.spray*GOAL.w/2),ry=Math.max(3,pred.spray*.8*GOAL.h);
  ctx.fillStyle=col+'2e';ctx.strokeStyle=col;ctx.lineWidth=2;
  ctx.beginPath();ctx.ellipse(t.px,t.py,rx,ry,0,0,7);ctx.fill();ctx.stroke();
  // target ring + centre dot (predicted placement)
  ctx.lineWidth=3;ctx.beginPath();ctx.arc(t.px,t.py,15,0,7);ctx.stroke();
  ctx.fillStyle=col;ctx.beginPath();ctx.arc(t.px,t.py,4,0,7);ctx.fill();
  // label chip
- const label=preview?'RELEASE TO SHOOT HERE':pred.risk==='sweet'?'SWEET SPOT':pred.risk==='tight'?'TIGHT — POST RISK':pred.risk==='overhit'?'OVERHIT — SPRAY RISK':'WIDE';
+ const label=(preview?'RELEASE · ':'')+(pred.risk==='sweet'?'SWEET SPOT':pred.risk==='soft'?'SOFT — EASY SAVE':pred.risk==='tight'?'TIGHT — POST RISK':pred.risk==='overhit'?'OVERHIT — SPRAY RISK':'WIDE');
  ctx.font='900 13px Arial';const w=ctx.measureText(label).width+20;
  const lx=Math.max(8,Math.min(W-w-8,t.px-w/2)),ly=Math.max(8,t.py-ry-40);
  ctx.fillStyle='rgba(6,10,18,.82)';rr(ctx,lx,ly,w,24,12);ctx.fill();
@@ -402,10 +404,10 @@ panel.addEventListener('click',e=>{
  else if(b.dataset.pen&&b.dataset.pen!=='shoot')act(b.dataset.pen);
 });
 const shootBtn=$('[data-pen="shoot"]');
-shootBtn.addEventListener('pointerdown',e=>{e.preventDefault();ensureAudio();charging=true;chargeDir=1;power=.1});
-for(const ev of ['pointerup','pointercancel','pointerleave'])shootBtn.addEventListener(ev,()=>{
- if(charging){charging=false;shoot()}
-});
+let chargeId=null;
+shootBtn.addEventListener('pointerdown',e=>{if(chargeId!==null)return;e.preventDefault();ensureAudio();chargeId=e.pointerId;charging=true;chargeDir=1;power=.1});
+shootBtn.addEventListener('pointerup',e=>{if(e.pointerId!==chargeId)return;chargeId=null;if(charging){charging=false;shoot()}});
+for(const ev of ['pointercancel','pointerleave'])shootBtn.addEventListener(ev,e=>{if(e.pointerId===chargeId){chargeId=null;charging=false;power=.62;updateHud();draw()}});
 // Tap = set target. Flick up = shoot: angle places it, speed sets power.
 let gesture=null;
 const toGoal=e=>{const r=canvas.getBoundingClientRect();
@@ -413,20 +415,21 @@ const toGoal=e=>{const r=canvas.getBoundingClientRect();
 canvas.addEventListener('pointerdown',e=>{
  if(mode!=='play'||!overlay.hidden||e.button!==0)return;
  e.preventDefault();ensureAudio();canvas.setPointerCapture(e.pointerId);canvas.focus({preventScroll:true});
- gesture={id:e.pointerId,...toGoal(e),at:performance.now(),prevAim:{...aim},prevPower:power};
+ if(gesture)return;gesture={id:e.pointerId,...toGoal(e),cx:e.clientX,cy:e.clientY,at:performance.now(),lastAt:performance.now(),prevAim:{...aim},prevPower:power};
 });
 // Live guide while flicking: preview uses the exact flickToShot mapping
 // release will use, so the dotted line is where the ball is going.
 canvas.addEventListener('pointermove',e=>{
  if(!gesture||e.pointerId!==gesture.id||mode!=='play'||match.phase!=='shoot'||anim)return;
- const cur=toGoal(e),dx=cur.px-gesture.px,dy=cur.py-gesture.py;
- if(Math.hypot(dx,dy)<18||dy>-24){preview=null;aim={...gesture.prevAim};power=gesture.prevPower;updateHud();draw();return}
- const shot=flickToShot(dx,dy,performance.now()-gesture.at);
+ const dx=e.clientX-gesture.cx,dy=e.clientY-gesture.cy; // CSS px: size-invariant
+ if(Math.hypot(dx,dy)<18||dy>-40){preview=null;aim={...gesture.prevAim};power=gesture.prevPower;updateHud();draw();return}
+ gesture.lastAt=performance.now();
+ const shot=flickToShot(dx,dy,gesture.lastAt-gesture.at);
  aim=shot.aim;power=shot.power;preview=shot;updateHud();draw();
 });
 canvas.addEventListener('pointerup',e=>{
  if(!gesture||e.pointerId!==gesture.id||mode!=='play')return;
- const end=toGoal(e),dx=end.px-gesture.px,dy=end.py-gesture.py,dt=Math.max(30,performance.now()-gesture.at);
+ const end=toGoal(e),dx=e.clientX-gesture.cx,dy=e.clientY-gesture.cy,dt=Math.max(30,(gesture.lastAt||performance.now())-gesture.at);
  const dist=Math.hypot(dx,dy),prevAim=gesture.prevAim,prevPower=gesture.prevPower;
  gesture=null;preview=null;
  if(match.phase!=='shoot'||anim)return;
@@ -466,5 +469,6 @@ window.addEventListener('keyup',e=>{
  if(!active||panel.classList.contains('hide'))return;e.stopImmediatePropagation();
  if(e.code==='Space'&&charging){charging=false;shoot()}
 },true);
-window.addEventListener('blur',()=>{charging=false});
+window.addEventListener('blur',()=>{charging=false;chargeId=null});
+window.addEventListener('resize',()=>{bg=null;if(gesture){aim={...gesture.prevAim};power=gesture.prevPower;gesture=null;preview=null}charging=false;chargeId=null;if(match)draw()});
 renderMenu();
