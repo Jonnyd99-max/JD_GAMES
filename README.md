@@ -3,7 +3,7 @@
 Original browser gaming platform. The headline game is **Drag Racer**: a
 quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
-local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon and Darts 501.
+local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon, Darts 501 and 8-Ball Pool.
 
 ## Badge Breaker
 
@@ -61,6 +61,21 @@ spread (Pro default). Live checkout suggestions
 180s, checkout percentage and best leg. Modern stage/crowd graphics,
 generated sound with the shared mute, progress saved locally under
 `jd-darts-v1`.
+
+## 8-Ball Pool
+
+Solids and stripes against eight fictional club rivals, first to 1-3
+frames. Drag to aim with a guide line showing the ghost ball, target
+direction, cue deflection and whether the ball is legal; power slider
+(or drag back and release), top/back/side spin pad, arrow-key fine aim.
+Deterministic physics (collisions, cushions, pockets, follow/draw and
+side-spin off cushions) in a pure model, simplified club rules: open
+table until the first legal pot after the break, fouls (wrong ball
+first, no cushion, cue potted, no contact) give ball in hand, black
+early or with a foul loses the frame. AI picks the best feasible pot
+with skill-based error and plays safe when nothing is on. Modern club
+table graphics, generated sound with the shared mute, progress saved
+locally under `jd-pool-v1`.
 
 ## Drag Racer
 
@@ -143,7 +158,7 @@ the workflow. Feature modules load alongside it with the same deployment
 version: `dealership.js` / `dealership-data.mjs` (garage, economy, saves),
 `championship.js` / `championship-data.mjs` (rivals, licences),
 `race-model.mjs` (tree timing, rival variance, splits), `ghost-daily.mjs` (ghost recording/playback, daily seed/streak), `tune-shop.js` /
-`tuning-data.mjs`, `how-to-play.js`, `game-audio.mjs`, `badge-breaker.js` / `badge-breaker-model.mjs`, `flappy-king.js` and `penalty.js` / `penalty-model.mjs`. Keep these
+`tuning-data.mjs`, `how-to-play.js`, `game-audio.mjs`, `badge-breaker.js` / `badge-breaker-model.mjs`, `flappy-king.js`, `penalty.js` / `penalty-model.mjs`, `pub-tycoon.js` / `pub-model.mjs`, `darts-501.js` / `darts-model.mjs` and `pool.js` / `pool-model.mjs`. Keep these
 assets together when publishing; the older React prototype in `app/` is
 not the current Pages entry point.
 
