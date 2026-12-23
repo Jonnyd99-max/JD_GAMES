@@ -75,7 +75,13 @@ first, no cushion, cue potted, no contact) give ball in hand, black
 early or with a foul loses the frame. AI picks the best feasible pot
 with skill-based error and plays safe when nothing is on. Modern club
 table graphics, generated sound with the shared mute, progress saved
-locally under `jd-pool-v1`.
+locally under `jd-pool-v1`. **Smash Prize** mode: 60 seconds to pot as
+many as possible, combo multipliers, black-ball jackpot, clearing the
+rack re-racks with +10 seconds, prize tiers pay coins. **Cue Shop**:
+coins earned from frames, matches and Smash Prize (no paid currency)
+buy six cues with guide-length, spin, power, steady-aim, pocket-luck
+and coin-bonus perks plus cosmetic stick designs; old saves migrate
+with progress intact.
 
 ## Drag Racer
 

@@ -38,9 +38,18 @@ panel.innerHTML=`<header><button class="pl-btn" data-pl="home">‹ JD GAMES</but
  <div class="pl-menu">
   <p class="pl-eyebrow">SOLIDS · STRIPES · BLACK LAST</p>
   <h1>8-BALL<br><em>POOL</em></h1>
-  <p class="pl-copy">Drag on the table to aim — the guide line shows the ghost ball, where your target is heading and where the cue will deflect. Set power with the slider (or drag back and release to strike), add top, back or side spin, then SHOOT. Pot your group, then the black. Fouls give ball in hand. Eight fictional club rivals, first to the frames shown.</p>
+  <p class="pl-copy">Drag on the table to aim — the guide line shows the ghost ball, where your target is heading and where the cue will deflect. Set power with the slider (or drag back and release to strike), add top, back or side spin, then SHOOT. Pot your group, then the black. Fouls give ball in hand. Eight fictional club rivals, first to the frames shown. Or play <b>Smash Prize</b> against the clock and spend your coins in the <b>Cue Shop</b>.</p>
   <p class="pl-record"></p>
+  <div class="pl-modes">
+   <button class="pl-mode-card smash" data-smash="1"><small>⏱ 60 SECONDS · ANY BALL COUNTS</small><b>💥 SMASH PRIZE</b><span>Break, pot as many as you can, chase combos and prize tiers. Clearing the rack adds 10 seconds. Coins for every tier — no entry fee.</span><strong class="pl-smash-best"></strong></button>
+  </div>
   <div class="pl-ladder"></div>
+  <section class="pl-shop" aria-label="Cue shop">
+   <h2>🎱 CUE SHOP</h2>
+   <p class="pl-shop-copy">Earn coins from frames, matches and Smash Prize — every cue is buyable just by playing. Perks: longer guide, stronger spin and power, steadier fine aim, pocket luck and coin bonuses.</p>
+   <p class="pl-coins" role="status"></p>
+   <div class="pl-cues"></div>
+  </section>
   <p class="pl-note">Simplified club rules: open table until the first legal pot after the break, wrong ball first / no cushion / cue potted are fouls, black early or with a foul loses the frame. Progress is stored on this browser, separately from the other JD games.</p>
   <p class="pl-storage" role="status"></p>
  </div>
@@ -69,16 +78,30 @@ const $=s=>panel.querySelector(s),canvas=$('.pl-stage canvas'),ctx=canvas.getCon
 const OX=40,OY=40; // table origin in canvas px; table is 1000x500
 
 const card=document.createElement('button');card.className='card play pl-card';card.id='pool-card';
-card.innerHTML=`<div class="pl-card-art" aria-hidden="true">🎱</div><small>07 / 8-BALL POOL</small><h2>POOL</h2><p>GUIDE LINE • SPIN • CLUB LADDER</p><strong>PLAY NOW →</strong>`;
+card.innerHTML=`<div class="pl-card-art" aria-hidden="true">🎱</div><small>07 / 8-BALL POOL</small><h2>POOL</h2><p>SMASH PRIZE • CUE SHOP • CLUB LADDER</p><strong>PLAY NOW →</strong>`;
 const slot=document.querySelector('#pool-slot');
 if(slot)slot.replaceWith(card);else document.querySelector('#home .games')?.appendChild(card);
 card.onclick=()=>{window.showMenu();active=true;window.show('pool');showMenu()};
 
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function renderSound(){$('[data-pl="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+const equippedCue=()=>M.cueById(save.equippedCue);
 function renderMenu(){
- const st=save.stats;
- $('.pl-record').textContent=`${save.champion?'🏆 CHAMPION · ':''}RIVALS UNLOCKED ${save.unlocked+1}/8 · WON ${st.wins}/${st.matches} · FRAMES ${st.framesWon} · BALLS POTTED ${st.ballsPotted}`;
+ const st=save.stats,cue=equippedCue();
+ $('.pl-record').textContent=`${save.champion?'🏆 CHAMPION · ':''}🪙 ${save.coins} COINS · CUE: ${cue.name.toUpperCase()} · RIVALS ${save.unlocked+1}/8 · WON ${st.wins}/${st.matches} · FRAMES ${st.framesWon} · BALLS POTTED ${st.ballsPotted}`;
+ $('.pl-smash-best').textContent=save.smashBest.score?`BEST ${save.smashBest.score} PTS · ${save.smashBest.ballsPotted} BALLS · PLAY →`:'PLAY →';
+ $('.pl-coins').textContent=`🪙 ${save.coins} coins · equipped: ${cue.name}`;
+ $('.pl-cues').innerHTML=M.CUES.map(c=>{
+  const owned=save.ownedCues.includes(c.id),equipped=save.equippedCue===c.id,afford=save.coins>=c.cost;
+  const perks=[`Guide ×${c.guide}`,`Spin ×${c.spin}`,`Power ×${c.power}`,`Steady ×${c.steady}`,
+   c.luck?`Luck +${c.luck}`:'',c.coinBonus?`Coins +${Math.round(c.coinBonus*100)}%`:''].filter(Boolean).join(' · ');
+  return `<article class="pl-cue-card${equipped?' equipped':''}" style="--cue:${c.colour};--cue-accent:${c.accent}">
+   <div class="pl-cue-stick" aria-hidden="true"></div><b>${c.name}</b><span>${c.blurb}</span>
+   <small>${perks}</small>
+   ${equipped?'<button class="pl-btn" disabled>EQUIPPED ✓</button>'
+    :owned?`<button class="pl-btn" data-equip-cue="${c.id}">EQUIP</button>`
+    :`<button class="pl-btn primary" data-buy-cue="${c.id}" ${afford?'':'disabled'}>BUY · 🪙 ${c.cost}</button>`}
+  </article>`}).join('');
  $('.pl-ladder').innerHTML=M.RIVALS.map((r,i)=>{
   const locked=i>save.unlocked;
   return `<button class="pl-rival-card" data-rival="${i}" ${locked?'disabled':''} style="--rc:${r.colour}">
@@ -89,12 +112,13 @@ function renderMenu(){
 
 // --- Match flow ------------------------------------------------------------
 let match=null,phase='idle',aimAngle=0,power=.45,spin={x:0,y:0},anim=null,timers=[],bannerTimer=0;
+let mode='match',smash=null,smashTimer=0;
 let clearance=0;
 const later=(fn,ms)=>{const t=setTimeout(fn,ms);timers.push(t);return t};
 function stopTimers(){timers.forEach(clearTimeout);timers=[]}
 const rival=()=>M.RIVALS[match.rivalIndex];
 const frame=()=>match.frame;
-function showMenu(){stopTimers();anim=null;phase='idle';$('.pl-menu').hidden=false;$('.pl-play').hidden=true;renderMenu()}
+function showMenu(){stopTimers();clearInterval(smashTimer);anim=null;phase='idle';mode='match';smash=null;$('.pl-menu').hidden=false;$('.pl-play').hidden=true;renderMenu()}
 function banner(text,ms=1600){
  const b=$('.pl-banner');b.textContent=text;b.classList.add('show');
  clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>b.classList.remove('show'),ms);
@@ -117,22 +141,68 @@ function trayHtml(group){
 function updateHud(){
  if(!match)return;
  const f=frame();
+ if(mode==='smash'&&smash){
+  const prize=M.smashPrize(smash.score);
+  $('.pl-mid small').textContent='TIME';
+  $('.pl-frames').textContent=`${Math.max(0,Math.ceil(smash.timeLeft))}s`;
+  $('.pl-group-you').textContent=`${smash.score} PTS`;
+  $('.pl-group-rival').textContent=prize.name.toUpperCase();
+  $('.pl-tray-you').innerHTML=`<span class="pl-smash-stat">${smash.ballsPotted} potted · combo ×${smash.combo}</span>`;
+  $('.pl-tray-rival').innerHTML=`<span class="pl-smash-stat">${prize.next?`${prize.next.minScore-smash.score} to ${prize.next.name}`:'TOP TIER!'}</span>`;
+  $('.pl-turn').textContent=phase==='player'?'SMASH IT!':'BALLS ROLLING…';
+  $('.pl-power-val').textContent=Math.round(power*100)+'%';
+  $('[data-pl="shoot"]').disabled=phase!=='player';
+  return;
+ }
+ $('.pl-mid small').textContent='FRAMES';
  $('.pl-frames').textContent=`${match.frames[0]}–${match.frames[1]}`;
  $('.pl-group-you').textContent=f.open?'OPEN TABLE':f.groups[0].toUpperCase()+'S';
  $('.pl-group-rival').textContent=f.open?'OPEN TABLE':f.groups[1].toUpperCase()+'S';
  $('.pl-tray-you').innerHTML=trayHtml(f.groups[0]);
  $('.pl-tray-rival').innerHTML=trayHtml(f.groups[1]);
  $('.pl-turn').textContent=f.winner!==null?'FRAME OVER':f.turn===0?'YOUR SHOT':`${rival().name.toUpperCase()} TO PLAY`;
- $('.pl-power-val').textContent=Math.round(power*100)+'%';
+ $('.pl-power-val').textContent=`${Math.round(power*100)}% · ${equippedCue().name}`;
  $('[data-pl="shoot"]').disabled=phase!=='player';
 }
 function startMatch(i){
+ mode='match';smash=null;clearInterval(smashTimer);
  match=M.newMatch(i);clearance=0;
  $('.pl-menu').hidden=true;$('.pl-play').hidden=false;overlay.hidden=true;
  $('.pl-round').textContent=`${rival().round.toUpperCase()} · FIRST TO ${rival().frames} FRAME${rival().frames>1?'S':''}`;
  $('.pl-rival-name').textContent=rival().name.toUpperCase();
  renderSpin();banner(`${rival().round.toUpperCase()} — ${rival().name.toUpperCase()}`);
  beginTurn('Your break — drag to aim, power up and SHOOT');
+}
+function startSmash(){
+ mode='smash';smash=M.newSmash();clearance=0;power=.85;spin={x:0,y:0};
+ match={rivalIndex:0,frames:[0,0],frameNo:1,winner:null,frame:M.newFrame(0)};
+ $('.pl-menu').hidden=true;$('.pl-play').hidden=false;overlay.hidden=true;
+ $('.pl-round').textContent='💥 SMASH PRIZE · 60 SECONDS';
+ $('.pl-rival-name').textContent='PRIZE TIER';
+ $('.pl-power input').value=85;
+ renderSpin();banner('💥 SMASH PRIZE!');
+ beginTurn('Smash the break — any ball counts, combos multiply points!');
+ clearInterval(smashTimer);
+ smashTimer=setInterval(()=>{
+  if(!active||mode!=='smash'||!smash||smash.finished||!overlay.hidden)return;
+  smash.timeLeft=Math.max(0,smash.timeLeft-.25);
+  updateHud();
+  if(smash.timeLeft<=0&&phase==='player')endSmash();
+ },250);
+}
+function endSmash(){
+ if(!smash||smash.finished)return;
+ smash.finished=true;phase='over';clearInterval(smashTimer);
+ const prize=M.smashPrize(smash.score);
+ const coins=M.withCoinBonus(prize.coins,equippedCue());
+ save.coins+=coins;save.stats.smashRuns++;
+ if(smash.score>save.smashBest.score)
+  save.smashBest={score:smash.score,ballsPotted:smash.ballsPotted,coins};
+ persist();updateHud();draw();
+ if(prize.coins>=90)winSound();
+ showDialog(`💥 ${prize.name.toUpperCase()} PRIZE!`,
+  `${smash.score} points · ${smash.ballsPotted} balls potted · best combo ×${smash.bestCombo} · ${smash.racksCleared} rack${smash.racksCleared===1?'':'s'} cleared. You earned 🪙 ${coins} coins${equippedCue().coinBonus?' (cue bonus included)':''}. Balance: 🪙 ${save.coins}.`,
+  [['smash-again','SMASH AGAIN'],['menu','LADDER & SHOP']]);
 }
 function beginTurn(msg){
  const f=frame();
@@ -170,6 +240,34 @@ function playShot(shot,byPlayer){
   i+=2;
   if(i<result.frames.length+2){requestAnimationFrame(tick);return}
   anim=null;
+  if(mode==='smash'){
+   const folded=M.applySmashShot(smash,result);smash=folded.run;
+   save.stats.ballsPotted+=folded.potted.length;
+   if(folded.cleared){match.frame=M.newFrame(0)}
+   else{
+    match.frame={...before,balls:result.balls,turn:0,winner:null,ballInHand:false,open:true,breakShot:false};
+    if(folded.cuePotted){
+     const cue=M.ball(match.frame,0);cue.potted=false;cue.vx=0;cue.vy=0;
+     cue.x=250;cue.y=250;
+     if(!M.validCuePlacement(match.frame,cue.x,cue.y)){
+      outer:for(let x=120;x<920;x+=40)for(let y=80;y<440;y+=40)
+       if(M.validCuePlacement(match.frame,x,y)){cue.x=x;cue.y=y;break outer}
+     }
+    }
+   }
+   persist();
+   if(folded.cleared)banner('RACK CLEARED! +10s');
+   else if(folded.potted.includes(8))banner('BLACK JACKPOT! 🎱');
+   else if(folded.potted.length>1)banner(`${folded.potted.length} BALLS DOWN!`);
+   setStatus(folded.message);
+   if(smash.timeLeft<=0){updateHud();draw();later(endSmash,500);return}
+   phase='player';
+   const cue=M.ball(match.frame,0);
+   const next=match.frame.balls.find(b=>!b.potted&&b.id!==0);
+   if(next)aimAngle=Math.atan2(next.y-cue.y,next.x-cue.x);
+   updateHud();draw();
+   return;
+  }
   const applied=M.applyShot(before,result);
   match.frame=applied.state;
   if(byPlayer){
@@ -208,11 +306,15 @@ function frameOver(){
  const winner=frame().winner;
  match.frames[winner]++;
  if(winner===0)save.stats.framesWon++;
+ const frameCoins=M.withCoinBonus(M.coinsForFrame(match.rivalIndex,winner===0),equippedCue());
+ save.coins+=frameCoins;
  updateHud();
  const target=rival().frames;
  if(match.frames[0]>=target||match.frames[1]>=target){
   match.winner=match.frames[0]>=target?0:1;
   save.stats.matches++;
+  const matchCoins=M.withCoinBonus(M.coinsForMatch(match.rivalIndex,match.winner===0),equippedCue());
+  save.coins+=matchCoins;
   if(match.winner===0){
    save.stats.wins++;
    if(match.rivalIndex===M.RIVALS.length-1)save.champion=true;
@@ -221,11 +323,13 @@ function frameOver(){
   }
   persist();
   showDialog(match.winner===0?'🏆 MATCH WON!':'MATCH LOST',
-   `${match.frames[0]}–${match.frames[1]} against ${rival().name}. ${match.winner===0?(match.rivalIndex<M.RIVALS.length-1?'Next rival unlocked.':'You are the club champion!'):'Run it back — the guide line is your friend.'}`,
+   `${match.frames[0]}–${match.frames[1]} against ${rival().name}. ${match.winner===0?(match.rivalIndex<M.RIVALS.length-1?'Next rival unlocked.':'You are the club champion!'):'Run it back — the guide line is your friend.'} Earned 🪙 ${frameCoins+matchCoins} coins (balance 🪙 ${save.coins}) — spend them in the Cue Shop.`,
    [['rematch','REMATCH'],...(match.winner===0&&match.rivalIndex<M.RIVALS.length-1?[['next','NEXT RIVAL →']]:[]),['menu','LADDER']]);
  }else{
+  persist();
   showDialog(winner===0?'FRAME WON':'FRAME LOST',
-   `Frames ${match.frames[0]}–${match.frames[1]}. First to ${target}. ${match.frameNo%2?'They break next.':'You break next.'}`,
+   `Frames ${match.frames[0]}–${match.frames[1]}. First to ${target}. ${match.frameNo%2?'They break next.':'You break next.'} +🪙 ${frameCoins} coins.`,
+
    [['next-frame','NEXT FRAME →'],['menu','LADDER']]);
  }
 }
@@ -313,7 +417,7 @@ function draw(){
   if(hit){
    const back=Math.sqrt(Math.max(0,(M.TABLE.ballR*2)**2-( (hit.x-cue.x)*dir.y-(hit.y-cue.y)*dir.x )**2));
    const gx=cue.x+dir.x*(hitDist-back),gy=cue.y+dir.y*(hitDist-back);
-   const legal=M.legalTargets(frame(),0).includes(hit.id);
+   const legal=mode==='smash'||M.legalTargets(frame(),0).includes(hit.id);
    ctx.strokeStyle=legal?'rgba(74,222,128,.95)':'rgba(248,113,113,.95)';
    ctx.beginPath();ctx.moveTo(OX+cue.x,OY+cue.y);ctx.lineTo(OX+gx,OY+gy);ctx.stroke();
    ctx.setLineDash([]);
@@ -321,27 +425,33 @@ function draw(){
    // Target direction + cue deflection.
    const td={x:hit.x-gx,y:hit.y-gy},tl=Math.hypot(td.x,td.y)||1;td.x/=tl;td.y/=tl;
    ctx.strokeStyle='rgba(253,224,71,.95)';
-   ctx.beginPath();ctx.moveTo(OX+hit.x,OY+hit.y);ctx.lineTo(OX+hit.x+td.x*130,OY+hit.y+td.y*130);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(OX+hit.x,OY+hit.y);ctx.lineTo(OX+hit.x+td.x*130*equippedCue().guide,OY+hit.y+td.y*130*equippedCue().guide);ctx.stroke();
    const dot=dir.x*td.x+dir.y*td.y;
    const defl={x:dir.x-td.x*dot,y:dir.y-td.y*dot},dl=Math.hypot(defl.x,defl.y);
    if(dl>.08){ctx.strokeStyle='rgba(125,211,252,.9)';
-    ctx.beginPath();ctx.moveTo(OX+gx,OY+gy);ctx.lineTo(OX+gx+defl.x/dl*80,OY+gy+defl.y/dl*80);ctx.stroke()}
+    ctx.beginPath();ctx.moveTo(OX+gx,OY+gy);ctx.lineTo(OX+gx+defl.x/dl*80*equippedCue().guide,OY+gy+defl.y/dl*80*equippedCue().guide);ctx.stroke()}
    ctx.font='900 19px system-ui';ctx.textAlign='center';
    ctx.fillStyle=legal?'#4ade80':'#f87171';
-   ctx.fillText(legal?`ON THE ${hit.id}`:`${hit.id} — FOUL BALL`,OX+hit.x,OY+hit.y-26);
+   ctx.fillText(legal?`ON THE ${hit.id}${equippedCue().luck?' ✨':''}`:`${hit.id} — FOUL BALL`,OX+hit.x,OY+hit.y-26);
   }else{
    ctx.strokeStyle='rgba(226,232,240,.8)';
    ctx.beginPath();ctx.moveTo(OX+cue.x,OY+cue.y);
-   ctx.lineTo(OX+cue.x+dir.x*420,OY+cue.y+dir.y*420);ctx.stroke();
+   ctx.lineTo(OX+cue.x+dir.x*420*equippedCue().guide,OY+cue.y+dir.y*420*equippedCue().guide);ctx.stroke();
   }
   // Cue stick behind the ball, pulled back with power.
   ctx.setLineDash([]);
   const pull=26+power*70;
   const bx=OX+cue.x-dir.x*pull,by=OY+cue.y-dir.y*pull;
+  const cueStyle=equippedCue();
   const grad=ctx.createLinearGradient(bx,by,bx-dir.x*300,by-dir.y*300);
-  grad.addColorStop(0,'#fde68a');grad.addColorStop(.25,'#d97706');grad.addColorStop(1,'#451a03');
+  grad.addColorStop(0,cueStyle.accent);grad.addColorStop(.25,cueStyle.colour);grad.addColorStop(1,'#1c0a00');
   ctx.strokeStyle=grad;ctx.lineWidth=7;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx-dir.x*300,by-dir.y*300);ctx.stroke();
+  if(cueStyle.pattern!=='plain'){ // cosmetic inlay bands near the butt
+   ctx.strokeStyle=cueStyle.accent;ctx.lineWidth=8;
+   for(const d of [215,240,265]){ctx.beginPath();
+    ctx.moveTo(bx-dir.x*d,by-dir.y*d);ctx.lineTo(bx-dir.x*(d+10),by-dir.y*(d+10));ctx.stroke()}
+  }
   ctx.restore();
  }
  for(const b of balls)if(!b.potted)drawBall(b);
@@ -390,13 +500,13 @@ canvas.addEventListener('pointercancel',()=>{drag=null;draw()});
 function shoot(){
  if(phase!=='player'||frame().winner!==null)return;
  ensureAudio();
- playShot({angle:aimAngle,power,spin},true);
+ playShot(M.applyCuePerks({angle:aimAngle,power,spin},equippedCue()),true);
 }
 canvas.addEventListener('keydown',e=>{
  if(phase!=='player')return;
  let used=true;
- if(e.code==='ArrowLeft')aimAngle-=.006;
- else if(e.code==='ArrowRight')aimAngle+=.006;
+ if(e.code==='ArrowLeft')aimAngle-=M.fineAimStep(equippedCue());
+ else if(e.code==='ArrowRight')aimAngle+=M.fineAimStep(equippedCue());
  else if(e.code==='ArrowUp'){power=Math.min(1,power+.05);$('.pl-power input').value=Math.round(power*100);updateHud()}
  else if(e.code==='ArrowDown'){power=Math.max(.05,power-.05);$('.pl-power input').value=Math.round(power*100);updateHud()}
  else if(e.code==='Space'&&!e.repeat)shoot();
@@ -407,19 +517,25 @@ $('.pl-power input').addEventListener('input',e=>{power=Number(e.target.value)/1
 panel.addEventListener('click',e=>{
  const spinBtn=e.target.closest('[data-spin]');
  if(spinBtn){const[x,y]=spinBtn.dataset.spin.split(',').map(Number);spin={x,y};renderSpin();return}
+ if(e.target.closest('[data-smash]')){ensureAudio();startSmash();return}
+ const buyBtn=e.target.closest('[data-buy-cue]');
+ if(buyBtn&&!buyBtn.disabled){const r=M.buyCue(save,buyBtn.dataset.buyCue);save=r.save;persist();renderMenu();draw();return}
+ const equipBtn=e.target.closest('[data-equip-cue]');
+ if(equipBtn){const r=M.equipCue(save,equipBtn.dataset.equipCue);save=r.save;persist();renderMenu();draw();return}
  const rivalBtn=e.target.closest('[data-rival]');
  if(rivalBtn&&!rivalBtn.disabled){ensureAudio();startMatch(Number(rivalBtn.dataset.rival));return}
  const btn=e.target.closest('[data-pl]');if(!btn)return;
  const id=btn.dataset.pl;
- if(id==='home'){stopTimers();active=false;phase='idle';window.show('home');card.focus({preventScroll:true})}
+ if(id==='home'){stopTimers();clearInterval(smashTimer);active=false;phase='idle';window.show('home');card.focus({preventScroll:true})}
  else if(id==='menu'){overlay.hidden=true;showMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
  else if(id==='shoot')shoot();
- else if(id==='aim-left'){aimAngle-=.006;draw()}
- else if(id==='aim-right'){aimAngle+=.006;draw()}
+ else if(id==='aim-left'){aimAngle-=M.fineAimStep(equippedCue());draw()}
+ else if(id==='aim-right'){aimAngle+=M.fineAimStep(equippedCue());draw()}
  else if(id==='rematch'){overlay.hidden=true;startMatch(match.rivalIndex)}
  else if(id==='next'){overlay.hidden=true;startMatch(Math.min(M.RIVALS.length-1,match.rivalIndex+1))}
  else if(id==='next-frame')nextFrame();
+ else if(id==='smash-again'){overlay.hidden=true;startSmash()}
 });
 renderSound();renderMenu();renderSpin();draw();

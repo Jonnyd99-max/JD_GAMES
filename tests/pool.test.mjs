@@ -151,8 +151,9 @@ test('ball-in-hand placement validation', () => {
 
 test('save normalisation is defensive', () => {
   assert.deepEqual(M.normaliseSave(null), {
-    unlocked: 0, champion: false,
-    stats: { matches: 0, wins: 0, framesWon: 0, ballsPotted: 0, bestClearance: 0 },
+    unlocked: 0, champion: false, coins: 0, ownedCues: ['club'], equippedCue: 'club',
+    smashBest: { score: 0, ballsPotted: 0, coins: 0 },
+    stats: { matches: 0, wins: 0, framesWon: 0, ballsPotted: 0, bestClearance: 0, smashRuns: 0 },
   });
   const s = M.normaliseSave({ unlocked: 99, champion: 'yes', stats: { wins: 3.7, matches: -2 } });
   assert.equal(s.unlocked, M.RIVALS.length - 1);
@@ -173,4 +174,116 @@ test('UI wiring: home slot, shared mute, guide, spin, loader', () => {
   assert.match(ui, /touch-action|pointerdown/);
   const css = readFileSync(new URL('../public/pool.css', import.meta.url), 'utf8');
   assert.match(css, /touch-action:none/);
+});
+
+test('save migration: pre-shop saves gain coins/cues, junk is sanitised', () => {
+  const old = M.normaliseSave({ unlocked: 3, champion: true,
+    stats: { matches: 9, wins: 7, framesWon: 12, ballsPotted: 80, bestClearance: 5 } });
+  assert.equal(old.unlocked, 3);
+  assert.equal(old.coins, 0);
+  assert.deepEqual(old.ownedCues, ['club']);
+  assert.equal(old.equippedCue, 'club');
+  assert.equal(old.stats.ballsPotted, 80, 'existing progress preserved');
+  const junk = M.normaliseSave({ coins: -50, ownedCues: ['nope', 'carbon', 'carbon'],
+    equippedCue: 'champion', smashBest: { score: 900.9 } });
+  assert.equal(junk.coins, 0);
+  assert.deepEqual(junk.ownedCues, ['club', 'carbon']);
+  assert.equal(junk.equippedCue, 'club', 'unowned equipped cue falls back');
+  assert.equal(junk.smashBest.score, 900);
+});
+
+test('cue shop: buy deducts and equips, insufficient funds change nothing', () => {
+  let save = M.normaliseSave({ coins: 100 });
+  let r = M.buyCue(save, 'maple');
+  assert.equal(r.ok, false);
+  assert.equal(r.save.coins, 100);
+  assert.deepEqual(r.save.ownedCues, ['club']);
+  save = M.normaliseSave({ coins: 500 });
+  r = M.buyCue(save, 'maple');
+  assert.equal(r.ok, true);
+  assert.equal(r.save.coins, 350);
+  assert.equal(r.save.equippedCue, 'maple');
+  assert.equal(M.buyCue(r.save, 'maple').ok, false, 'no double-buy');
+  const back = M.equipCue(r.save, 'club');
+  assert.equal(back.ok, true);
+  assert.equal(back.save.equippedCue, 'club');
+  assert.equal(M.equipCue(back.save, 'champion').ok, false, 'cannot equip unowned');
+});
+
+test('cue perks: guide/spin/power/steady/luck/coins all scale up the shop', () => {
+  for (let i = 1; i < M.CUES.length; i++) {
+    const a = M.CUES[i - 1], b = M.CUES[i];
+    assert.ok(b.cost > a.cost);
+    assert.ok(b.guide >= a.guide && b.spin >= a.spin && b.power >= a.power);
+    assert.ok(b.steady >= a.steady && b.luck >= a.luck && b.coinBonus >= a.coinBonus);
+  }
+  const gold = M.cueById('champion');
+  const shot = M.applyCuePerks({ angle: 0, power: .8, spin: { x: 1, y: -1 } }, gold);
+  assert.ok(shot.power > .8 && shot.power <= 1.2);
+  assert.ok(shot.spin.x > 1 && shot.spin.y < -1, 'spin amplified');
+  assert.equal(shot.pocketBonus, 4);
+  assert.ok(M.fineAimStep(gold) < M.fineAimStep(M.CUES[0]), 'steadier fine aim');
+  assert.equal(M.withCoinBonus(100, gold), 115);
+  // Luck really widens pockets: a cue ball passing 31 units from the
+  // middle pocket (radius 27) stays up without luck and drops with +6.
+  const setup = () => { const f = frameWith([0, 1, 8]); place(f, 0, 300, 25); place(f, 1, 900, 400); return f; };
+  const plain = M.simulateShot(setup(), { angle: 0, power: .15, spin: { x: 0, y: 0 } });
+  assert.ok(!plain.potted.includes(0), 'jaw shot stays up');
+  const lucky = M.simulateShot(setup(), { angle: 0, power: .15, spin: { x: 0, y: 0 }, pocketBonus: 6 });
+  assert.ok(lucky.potted.includes(0), 'luck drops it');
+});
+
+test('smash prize: combos, black jackpot, cue penalty, rack clear, tiers', () => {
+  const table = pottedIds => M.rackBalls().map(b => ({ ...b, potted: pottedIds.includes(b.id) }));
+  let run = M.newSmash();
+  assert.equal(run.timeLeft, 60);
+  let r = M.applySmashShot(run, { potted: [1, 2], balls: table([1, 2]) });
+  assert.equal(r.delta, 200);
+  assert.equal(r.run.combo, 1);
+  r = M.applySmashShot(r.run, { potted: [8], balls: table([1, 2, 8]) });
+  assert.equal(r.delta, 625, 'black 500 with combo multiplier');
+  assert.equal(r.run.bestCombo, 2);
+  r = M.applySmashShot(r.run, { potted: [0], balls: table([1, 2, 8]) });
+  assert.equal(r.delta, -150);
+  assert.equal(r.run.combo, 0);
+  assert.ok(r.run.score >= 0);
+  const all = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+  r = M.applySmashShot(r.run, { potted: [15], balls: table(all) });
+  assert.equal(r.cleared, true);
+  assert.equal(r.run.timeLeft, 70, 'clear adds 10 seconds');
+  assert.equal(M.smashPrize(0).name, 'No prize');
+  assert.equal(M.smashPrize(500).name, 'Bronze');
+  assert.equal(M.smashPrize(2199).name, 'Silver');
+  assert.equal(M.smashPrize(99999).name, 'JACKPOT');
+  assert.ok(M.smashPrize(0).coins > 0, 'every run earns something');
+});
+
+test('economy balance: every cue earnable by playing, no paywall grind', () => {
+  // A modest session: a few Smash runs at Silver/Gold plus frame wins
+  // against mid rivals must afford the first paid cue quickly.
+  const session = M.smashPrize(1200).coins * 2 + M.coinsForFrame(2, true) * 2;
+  assert.ok(session >= M.cueById('maple').cost, `session ${session} affords Maple Pro`);
+  // The full shop costs less than a realistic ladder climb: winning every
+  // match once (frames + match bonuses) plus ten Gold Smash runs.
+  const ladder = M.RIVALS.reduce((sum, r, i) =>
+    sum + r.frames * M.coinsForFrame(i, true) + M.coinsForMatch(i, true), 0);
+  const shopTotal = M.CUES.reduce((sum, c) => sum + c.cost, 0);
+  assert.ok(ladder + M.smashPrize(2200).coins * 10 >= shopTotal,
+    `ladder ${ladder} + smash vs shop ${shopTotal}`);
+  // Even losing pays something, so progress never fully stalls.
+  assert.ok(M.coinsForFrame(0, false) > 0 && M.coinsForMatch(0, false) > 0);
+});
+
+test('UI wiring: smash mode, cue shop, coins, equipped cue perks', () => {
+  const ui = readFileSync(new URL('../public/pool.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/pool.css', import.meta.url), 'utf8');
+  assert.match(ui, /data-smash/);
+  assert.match(ui, /SMASH PRIZE/);
+  assert.match(ui, /data-buy-cue/);
+  assert.match(ui, /data-equip-cue/);
+  assert.match(ui, /applyCuePerks/);
+  assert.match(ui, /coinsForFrame/);
+  assert.match(ui, /smashPrize/);
+  assert.match(css, /\.pl-cue-card/);
+  assert.match(css, /\.pl-mode-card/);
 });
