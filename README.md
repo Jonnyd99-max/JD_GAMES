@@ -3,7 +3,7 @@
 Original browser gaming platform. The headline game is **Drag Racer**: a
 quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
-local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon, Darts 501 and 8-Ball Pool.
+local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon, Darts 501, 8-Ball Pool and The King's Game chess.
 
 ## Badge Breaker
 
@@ -140,6 +140,22 @@ finish/abandon. Progress
   code, and **Import save code** to restore it on another browser or
   device. Saves are not online accounts or real-money balances.
 
+## The King's Game
+
+Comic-book chess, Heroes (gold) vs Villains (purple), original styling.
+Full rules — castling, en passant, promotion choice, check/checkmate,
+stalemate, insufficient material, fifty-move and threefold draws.
+Player vs Player on one device (optional auto-flip) or Player vs AI at
+Easy (blunders), Medium and Hard (alpha-beta search with quiescence);
+play as either side. Tap-to-move with legal-move highlights, captured
+pieces, eval bar, algebraic move list in its own scroll box (the board
+never scrolls the page), undo, resign and draw offers. **Review game**
+works mid-battle or after: every move graded Best/Good/Inaccuracy/
+Mistake/Blunder with eval swing, best move starred on the board,
+plain-English advice, accuracy per side, biggest turning point and
+step-through. Hall of Fame saved locally under `jd-kings-game-v1`;
+generated sound with the shared mute.
+
 ## Controls
 
 Throttle: W, Up, or Space. Shift up: Right or E. Shift down: Left or Q.
@@ -164,7 +180,7 @@ the workflow. Feature modules load alongside it with the same deployment
 version: `dealership.js` / `dealership-data.mjs` (garage, economy, saves),
 `championship.js` / `championship-data.mjs` (rivals, licences),
 `race-model.mjs` (tree timing, rival variance, splits), `ghost-daily.mjs` (ghost recording/playback, daily seed/streak), `tune-shop.js` /
-`tuning-data.mjs`, `how-to-play.js`, `game-audio.mjs`, `badge-breaker.js` / `badge-breaker-model.mjs`, `flappy-king.js`, `penalty.js` / `penalty-model.mjs`, `pub-tycoon.js` / `pub-model.mjs`, `darts-501.js` / `darts-model.mjs` and `pool.js` / `pool-model.mjs`. Keep these
+`tuning-data.mjs`, `how-to-play.js`, `game-audio.mjs`, `badge-breaker.js` / `badge-breaker-model.mjs`, `flappy-king.js`, `penalty.js` / `penalty-model.mjs`, `pub-tycoon.js` / `pub-model.mjs`, `darts-501.js` / `darts-model.mjs`, `pool.js` / `pool-model.mjs` and `chess.js` / `chess-model.mjs`. Keep these
 assets together when publishing; the older React prototype in `app/` is
 not the current Pages entry point.
 
