@@ -3,7 +3,7 @@
 Original browser gaming platform. The headline game is **Drag Racer**: a
 quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
-local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout and Idle Pub Tycoon.
+local records. Also included: Badge Breaker, Flappy King, United Penalty Shootout, Idle Pub Tycoon and Darts 501.
 
 ## Badge Breaker
 
@@ -45,6 +45,19 @@ multipliers, buy decor/kitchen/garden/screens/rooftop upgrades, chase a
 daily earnings goal, and prestige into a second venue for permanent
 ★ boosts. Modern warm pub interior, generated sound with the shared
 mute, progress saved locally under `jd-pub-v1`.
+
+## Darts 501
+
+501, double out, sets of best-of-five legs against eight fictional
+Ally Pally rivals (advertised 3-dart averages 52 up to 101, calibrated
+by simulation). Swipe up to throw with a live dotted guide showing
+predicted placement and spread — preview and release share one mapping,
+a smooth flick is near-exact and a wild swipe sprays. Tap the board to
+aim then THROW, or arrow keys + Space. Live checkout suggestions
+(including bogey-number warnings), bust rules, stats for average,
+180s, checkout percentage and best leg. Modern stage/crowd graphics,
+generated sound with the shared mute, progress saved locally under
+`jd-darts-v1`.
 
 ## Drag Racer
 
