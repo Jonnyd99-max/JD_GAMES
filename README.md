@@ -3,7 +3,7 @@
 Original browser gaming platform. The headline game is **Drag Racer**: a
 quarter-mile drag championship with manual gears, launch/shift timing,
 nitro, tuning, a dealership and garage, keyboard and touch controls, and
-local records. Also included: Badge Breaker and Flappy King.
+local records. Also included: Badge Breaker, Flappy King and United Penalty Shootout.
 
 ## Badge Breaker
 
@@ -16,6 +16,20 @@ power-ups, armoured bricks, steel patterns that vary by flag. Drag to
 move (touch drags are relative so your finger need not cover the paddle),
 tap/Space to launch, aim with paddle position and movement. Generated
 sound (shared mute with Drag Racer) and brick particles.
+
+## United Penalty Shootout
+
+Five kicks each against eight fictional keepers in club colours (no real
+players or crests), early finish when decided, then sudden death. Flick
+up to shoot (angle places it, speed sets power), tap the goal to aim and
+hold/release SHOOT to charge, or use arrow keys + Space. Corners and
+power beat the keeper but spray wide if overhit. Between your kicks you
+are in goal: pick one of six dives. Keepers study your zone history —
+and the later ones read your run-up too — so repeating one corner gets
+punished. Beat keepers to unlock kits (Away White, Third Black, Retro
+Green/Gold, Champions Gold for winning the cup); score goals to unlock
+balls. Generated sound, shared mute with the other games, progress saved
+locally under `jd-penalty-v1`.
 
 ## Drag Racer
 
@@ -98,7 +112,7 @@ the workflow. Feature modules load alongside it with the same deployment
 version: `dealership.js` / `dealership-data.mjs` (garage, economy, saves),
 `championship.js` / `championship-data.mjs` (rivals, licences),
 `race-model.mjs` (tree timing, rival variance, splits), `ghost-daily.mjs` (ghost recording/playback, daily seed/streak), `tune-shop.js` /
-`tuning-data.mjs`, `how-to-play.js` and `game-audio.mjs`. Keep these
+`tuning-data.mjs`, `how-to-play.js`, `game-audio.mjs`, `badge-breaker.js` / `badge-breaker-model.mjs`, `flappy-king.js` and `penalty.js` / `penalty-model.mjs`. Keep these
 assets together when publishing; the older React prototype in `app/` is
 not the current Pages entry point.
 
