@@ -38,8 +38,9 @@ panel.innerHTML=`<header><button class="drt-btn" data-drt="home">‹ JD GAMES</b
  <div class="drt-menu">
   <p class="drt-eyebrow">501 · DOUBLE OUT · SETS &amp; LEGS</p>
   <h1>DARTS<br><em>501</em></h1>
-  <p class="drt-copy">Swipe up to throw — the dotted guide previews exactly where the dart is heading and how much it might stray. A smooth flick lands near-exact; a wild swipe sprays. Tap the board to aim, then THROW, or use arrow keys + Space. First to zero with a double, sets are best of five legs. Eight fictional rivals stand between you and the trophy — the last one averages a ton.</p>
+  <p class="drt-copy">Swipe up to throw — the dotted guide previews where the dart is heading and how much it might stray. A smooth flick is tightest; a wild swipe sprays. Tap the board to aim and your hand sways around the target, more on darts two and three — time THROW when the guide steadies. Arrow keys + Space work the same way. First to zero with a double, sets are best of five legs. Eight fictional rivals stand between you and the trophy — the last one averages a ton.</p>
   <p class="drt-record"></p>
+  <div class="drt-difficulty" role="group" aria-label="Difficulty"></div>
   <div class="drt-ladder"></div>
   <p class="drt-note">Fictional rivals, no real players. Progress is stored on this browser, separately from the other JD games.</p>
   <p class="drt-storage" role="status"></p>
@@ -60,7 +61,7 @@ panel.innerHTML=`<header><button class="drt-btn" data-drt="home">‹ JD GAMES</b
    <span class="drt-visit" aria-label="Darts thrown this visit"></span>
    <button class="drt-btn primary" data-drt="throw">THROW 🎯</button>
   </div>
-  <p class="drt-note">Swipe up anywhere on the board — guide shows placement + spread, release to throw there · tap to set your aim, THROW to release · ←→↑↓ move aim, Space throws. Green guide = smooth flick, red = spray risk.</p>
+  <p class="drt-note">Swipe up anywhere on the board — guide shows placement + spread · tap to set your aim, then time THROW as your hand sways (dart 3 sways most) · ←→↑↓ move aim, Space throws. Green guide = steady / smooth, red = sway or spray risk.</p>
  </div>`;
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('.drt-stage canvas'),ctx=canvas.getContext('2d'),overlay=$('.drt-overlay');
@@ -76,6 +77,9 @@ function renderSound(){$('[data-drt="sound"]').textContent=muted?'SOUND (ALL GAM
 function renderMenu(){
  const st=save.stats;
  $('.drt-record').textContent=`${save.champion?'🏆 CHAMPION · ':''}RIVALS UNLOCKED ${save.unlocked+1}/8 · WON ${st.wins}/${st.matches} · 3-DART AVG ${M.playerAverage(st).toFixed(1)} · 180s ${st.max180} · CHECKOUT ${M.checkoutPct(st).toFixed(0)}%${st.bestLeg?` · BEST LEG ${st.bestLeg} DARTS`:''}`;
+ $('.drt-difficulty').innerHTML=Object.entries(M.DIFFICULTIES).map(([id,d])=>
+  `<button class="drt-btn${save.difficulty===id?' primary':''}" data-difficulty="${id}" aria-pressed="${save.difficulty===id}">${d.label}</button>`).join('')
+  +`<span>Hand sway + spread. Pro is the proper game; Elite is brutal.</span>`;
  $('.drt-ladder').innerHTML=M.RIVALS.map((r,i)=>{
   const locked=i>save.unlocked;
   return `<button class="drt-rival-card" data-rival="${i}" ${locked?'disabled':''} style="--rc:${r.colour}">
@@ -83,13 +87,20 @@ function renderMenu(){
    <span>“${r.nick}” · AVG ${r.avg} · FIRST TO ${r.sets} SETS</span></button>`}).join('');
  $('.drt-storage').textContent=storageNote;
 }
-function showMenu(){stopTimers();$('.drt-menu').hidden=false;$('.drt-play').hidden=true;renderMenu()}
+function showMenu(){stopTimers();cancelAnimationFrame(swayRaf);$('.drt-menu').hidden=false;$('.drt-play').hidden=true;renderMenu()}
 
 // --- Match flow ------------------------------------------------------------
 let match=null,visit=[],phase='idle',aim=M.targetPoint('T20'),guide=null,bannerTimer=0,timers=[];
 const later=(fn,ms)=>{const t=setTimeout(fn,ms);timers.push(t);return t};
 function stopTimers(){timers.forEach(clearTimeout);timers=[]}
 const rival=()=>M.RIVALS[match.rivalIndex];
+let swayRaf=0;
+const tapShot=()=>M.tapAimShot(aim,performance.now(),visit.length,save.difficulty);
+function swayLoop(){
+ cancelAnimationFrame(swayRaf);
+ const tick=()=>{if(active&&phase==='player'&&match&&match.winner===null&&!$('.drt-play').hidden){draw();swayRaf=requestAnimationFrame(tick)}};
+ swayRaf=requestAnimationFrame(tick);
+}
 
 function startMatch(i){
  match=M.newMatch(i);visit=[];phase='player';aim=M.targetPoint('T20');guide=null;
@@ -115,12 +126,12 @@ function updateHud(){
  $('.drt-sets-rival').textContent='●'.repeat(match.sets[1])||'—';
  $('.drt-turn').textContent=match.winner!==null?'':phase==='player'?'YOUR THROW':`${rival().name.split(' ')[0].toUpperCase()} THROWING…`;
  $('.drt-visit').innerHTML=[0,1,2].map(i=>`<i>${visit[i]?visit[i].label:'·'}</i>`).join('');
- if(phase==='player'&&match.winner===null){
+ if(phase==='player'&&match.winner===null){swayLoop();
   const left=preview&&!preview.bust?preview.remaining:match.remaining[0];
   const route=M.checkoutRoute(left,3-visit.length);
   setStatus(route?`🎯 Checkout: ${route.join(' → ')}  (on ${left}, ${3-visit.length} dart${3-visit.length>1?'s':''} left)`
     :left<=170&&M.BOGEY.includes(left)?`On ${left} — no finish this visit, set up a double.`
-    :`On ${left}. ${visit.length?`Scored ${visit.reduce((s,d)=>s+d.score,0)} so far.`:'Swipe up to throw.'}`);
+    :`On ${left}. ${visit.length?`Scored ${visit.reduce((s,d)=>s+d.score,0)} so far. Dart ${visit.length+1} sways more — time it.`:'Swipe up, or time THROW when the guide steadies.'}`);
  }
 }
 function dialog(title,copy,buttons){
@@ -142,6 +153,12 @@ function throwPlayerDart(point,sigma){
  if(res.bust){bustSound();banner('BUST!');finishVisit(0)}
  else if(res.checkout){finishVisit(0)}
  else if(visit.length>=3)finishVisit(0);
+ else{
+  // Aim resets to the next suggested target after every dart, and the sway
+  // grows — no parking on T20 and pressing THROW three times.
+  const left=M.applyVisit(match.remaining[0],visit).remaining;
+  aim=M.targetPoint(M.aimLabel(left,3-visit.length));guide=null;draw();updateHud();
+ }
 }
 function finishVisit(player){
  const darts=visit;visit=[];
@@ -244,16 +261,20 @@ function draw(){
   ctx.beginPath();ctx.arc(CX,CY,r*R,0,7);ctx.stroke()}
  // Guide / aim.
  if(phase==='player'&&match&&match.winner===null){
-  const g=guide||{x:aim.x,y:aim.y,sigma:.014,sweet:true};
-  const p=toPx(g),label=M.scoreAt(g.x,g.y).label;
-  ctx.strokeStyle=g.sweet?'rgba(74,222,128,.95)':'rgba(248,113,113,.95)';
+  const g=guide||tapShot();
+  const p=toPx(g),label=M.scoreAt(g.x,g.y).label,onTarget=!guide&&g.baseX!==undefined&&label===M.scoreAt(g.baseX,g.baseY).label;
+  ctx.strokeStyle=g.sweet||onTarget?'rgba(74,222,128,.95)':'rgba(248,113,113,.95)';
   ctx.lineWidth=3;ctx.setLineDash([8,8]);
   ctx.beginPath();ctx.moveTo(CX,W-58);ctx.quadraticCurveTo(CX+(p.x-CX)*.35,CY+R+70,p.x,p.y);ctx.stroke();
   ctx.setLineDash([]);
   ctx.beginPath();ctx.ellipse(p.x,p.y,Math.max(7,g.sigma*R*2),Math.max(7,g.sigma*R*2),0,0,7);ctx.stroke();
   ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill();
+  if(!guide&&g.baseX!==undefined){const b=toPx({x:g.baseX,y:g.baseY});
+   ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(b.x-11,b.y);ctx.lineTo(b.x+11,b.y);ctx.moveTo(b.x,b.y-11);ctx.lineTo(b.x,b.y+11);ctx.stroke()}
   ctx.font='900 22px system-ui';ctx.fillStyle='#fff';
-  ctx.fillText(guide?`${label} · ${g.sweet?'SMOOTH':'SPRAY RISK'}`:`AIM ${label}`,CX,CY+R+72);
+  ctx.fillText(guide?`${label} · ${g.sweet?'SMOOTH':'SPRAY RISK'}`
+   :g.steady?`AIM ${label} · STEADY — THROW!`:onTarget?`ON ${label} — TIME IT`:`AIM ${label} · HAND SWAYING`,CX,CY+R+72);
  }
  // Darts in board.
  visit.forEach((d,i)=>{
@@ -278,13 +299,13 @@ canvas.addEventListener('pointermove',e=>{
  if(!swipe||phase!=='player')return;
  const dx=e.clientX-swipe.x0,dyUp=swipe.y0-e.clientY;
  if(Math.hypot(dx,dyUp)>14)swipe.moved=true;
- if(swipe.moved){guide=M.swipeToShot(dx,dyUp,performance.now()-swipe.t0);draw()}
+ if(swipe.moved){guide=M.swipeToShot(dx,dyUp,performance.now()-swipe.t0,save.difficulty);draw()}
 });
 canvas.addEventListener('pointerup',e=>{
  if(!swipe||phase!=='player'){swipe=null;return}
  const dx=e.clientX-swipe.x0,dyUp=swipe.y0-e.clientY,ms=performance.now()-swipe.t0;
  const wasSwipe=swipe.moved&&dyUp>36;swipe=null;
- if(wasSwipe){const shot=M.swipeToShot(dx,dyUp,ms);throwPlayerDart(shot,shot.sigma)}
+ if(wasSwipe){const shot=M.swipeToShot(dx,dyUp,ms,save.difficulty);throwPlayerDart(shot,shot.sigma)}
  else{const p=canvasPoint(e);aim={x:Math.max(-1.15,Math.min(1.15,p.x)),y:Math.max(-1.15,Math.min(1.15,p.y))};guide=null;draw()}
 });
 canvas.addEventListener('pointercancel',()=>{swipe=null;guide=null;draw()});
@@ -295,11 +316,13 @@ canvas.addEventListener('keydown',e=>{
  else if(e.code==='ArrowRight')aim.x=Math.min(1.15,aim.x+step);
  else if(e.code==='ArrowUp')aim.y=Math.min(1.15,aim.y+step);
  else if(e.code==='ArrowDown')aim.y=Math.max(-1.15,aim.y-step);
- else if(e.code==='Space'&&!e.repeat)throwPlayerDart(aim,.014);
+ else if(e.code==='Space'&&!e.repeat){const shot=tapShot();throwPlayerDart(shot,shot.sigma)}
  else used=false;
  if(used){e.preventDefault();guide=null;draw()}
 });
 panel.addEventListener('click',e=>{
+ const diffBtn=e.target.closest('[data-difficulty]');
+ if(diffBtn){save.difficulty=diffBtn.dataset.difficulty;persist();renderMenu();return}
  const rivalBtn=e.target.closest('[data-rival]');
  if(rivalBtn&&!rivalBtn.disabled){ensureAudio();startMatch(Number(rivalBtn.dataset.rival));return}
  const btn=e.target.closest('[data-drt]');if(!btn)return;
@@ -308,7 +331,7 @@ panel.addEventListener('click',e=>{
  else if(id==='menu'){overlay.hidden=true;showMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}
   if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
- else if(id==='throw'){ensureAudio();throwPlayerDart(aim,.014)}
+ else if(id==='throw'){ensureAudio();const shot=tapShot();throwPlayerDart(shot,shot.sigma)}
  else if(id==='rematch'){overlay.hidden=true;startMatch(match.rivalIndex)}
  else if(id==='next'){overlay.hidden=true;startMatch(Math.min(M.RIVALS.length-1,match.rivalIndex+1))}
 });
