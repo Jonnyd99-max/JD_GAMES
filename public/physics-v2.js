@@ -168,6 +168,11 @@
   poolUrl.search=new URL(document.currentScript.src).search;
   poolScript.type='module';poolScript.src=poolUrl.href;
   document.head.appendChild(poolScript);
+  const chessScript=document.createElement('script');
+  const chessUrl=new URL('chess.js',document.currentScript.src);
+  chessUrl.search=new URL(document.currentScript.src).search;
+  chessScript.type='module';chessScript.src=chessUrl.href;
+  document.head.appendChild(chessScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
