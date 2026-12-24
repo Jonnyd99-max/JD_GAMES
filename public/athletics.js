@@ -418,13 +418,39 @@ function draw(){
   ctx.fillRect(X(ev.distance)+14,trackY-48,24,16);
   ctx.fillStyle=G?.phase==='photo'?'#fff7cc':'#38bdf8';ctx.beginPath();ctx.arc(X(ev.distance)+26,trackY-40,5,0,7);ctx.fill();
  }
- if(ev.type==='jump'){ctx.fillStyle='#fff';ctx.fillRect(X(38),trackY,11,H-trackY);
+ if(ev.type==='jump'){
+  // Blue runway, chevron warning zone, bright board + red foul strip.
+  ctx.fillStyle='#1d4ed8';ctx.fillRect(X(0),laneY(3)-laneH+7,X(38)-X(0),laneH);
+  ctx.fillStyle='#f59e0b';ctx.fillRect(X(34),laneY(3)-laneH+7,X(37.83)-X(34),laneH);
+  ctx.fillStyle='#111827';for(let d=34;d<37.8;d+=.8){ctx.beginPath();
+   ctx.moveTo(X(d),laneY(3)+7);ctx.lineTo(X(d+.4),laneY(3)-laneH+7);
+   ctx.lineTo(X(d+.8),laneY(3)-laneH+7);ctx.lineTo(X(d+.4),laneY(3)+7);ctx.fill()}
+  ctx.fillStyle='#fff';ctx.fillRect(X(38)-3,trackY,14,H-trackY);
+  ctx.fillStyle='#ef4444';ctx.fillRect(X(38)+11,trackY,7,H-trackY);
+  ctx.fillStyle='#ffd166';ctx.font='900 17px Arial';
+  ctx.fillText('⚠ BOARD',X(34),trackY-26);
+  ctx.fillStyle='#4ade80';ctx.fillText('TAKE-OFF BOARD',X(38)-52,trackY-8);
+  ctx.fillStyle='#fca5a5';ctx.fillText('FOUL →',X(38)+24,trackY-26);
   const sg=ctx.createLinearGradient(X(39),0,X(48),0);sg.addColorStop(0,'#f3dfae');sg.addColorStop(1,'#d9b96f');
   ctx.fillStyle=sg;ctx.fillRect(X(39),laneY(3)-18,9*pxPerM,56);
-  ctx.strokeStyle='rgba(124,90,30,.55)';for(let i=1;i<9;i++){ctx.beginPath();ctx.moveTo(X(39+i),laneY(3)-18);ctx.lineTo(X(39+i),laneY(3)+38);ctx.stroke()}
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.strokeRect(X(39),laneY(3)-18,9*pxPerM,56);
+  ctx.strokeStyle='rgba(124,90,30,.55)';ctx.lineWidth=1.6;
+  for(let i=1;i<9;i++){ctx.beginPath();ctx.moveTo(X(39+i),laneY(3)-18);ctx.lineTo(X(39+i),laneY(3)+38);
+   ctx.stroke();ctx.fillStyle='#7c5a1e';ctx.font='800 12px Arial';ctx.fillText(i+'m',X(39+i)+2,laneY(3)+52)}
   ctx.fillStyle='#7c5a1e';ctx.font='800 14px Arial';ctx.fillText('SAND PIT',X(40),laneY(3)-24)}
- if(ev.type==='throw'){ctx.fillStyle='#fff';ctx.fillRect(X(35),trackY,6,H-trackY);
-  for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#2f8f3a':'#277a31';ctx.fillRect(X(35.4)+i*90,trackY,90,H-trackY)}}
+ if(ev.type==='throw'){
+  for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#2f8f3a':'#277a31';ctx.fillRect(X(35.4)+i*90,trackY,90,H-trackY)}
+  ctx.fillStyle='#1d4ed8';ctx.fillRect(X(0),laneY(3)-laneH+7,X(35)-X(0),laneH);
+  ctx.fillStyle='#f59e0b';ctx.fillRect(X(31),laneY(3)-laneH+7,X(34.8)-X(31),laneH);
+  ctx.fillStyle='#111827';for(let d=31;d<34.8;d+=.8){ctx.beginPath();
+   ctx.moveTo(X(d),laneY(3)+7);ctx.lineTo(X(d+.4),laneY(3)-laneH+7);
+   ctx.lineTo(X(d+.8),laneY(3)-laneH+7);ctx.lineTo(X(d+.4),laneY(3)+7);ctx.fill()}
+  ctx.fillStyle='#fff';ctx.fillRect(X(35)-4,trackY,13,H-trackY);
+  ctx.fillStyle='#ef4444';ctx.fillRect(X(35)+9,trackY,8,H-trackY);
+  ctx.fillStyle='#ffd166';ctx.font='900 17px Arial';ctx.fillText('⚠ LINE',X(31),trackY-26);
+  ctx.fillStyle='#fca5a5';ctx.fillText('FOUL LINE — DO NOT CROSS',X(35)-70,trackY-8);
+  ctx.fillStyle='#fff';ctx.font='800 12px Arial';
+  for(let d=50;d<=120;d+=10){ctx.fillRect(X(d),trackY,3,H-trackY);ctx.fillText((d-35)+'m',X(d)+4,trackY+15)}}
  // Hurdles in EVERY lane — rivals race over their own hurdles too.
  if(ev.hurdles)for(const h of ev.hurdles)for(let lane=0;lane<8;lane++){
   const fallen=lane===3&&G?.fallen.has(h),hy=laneY(lane);
