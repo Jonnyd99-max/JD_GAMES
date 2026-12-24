@@ -138,3 +138,19 @@ test('golf/athletics cards use 3D cover images, not emoji scenes', () => {
   assert.match(home, /athletics: 'hub-art-athletics'/);
   assert.match(read('home.css'), /hub-art-golf img[\s\S]*object-fit:cover/);
 });
+
+test('landing has no FOUC: boot screen hides hub until every card is ready', () => {
+  const html = read('index.html');
+  // Hub CSS is render-blocking in <head>, before the body markup.
+  assert.ok(html.indexOf('rel="stylesheet" href="./home.css?v=') < html.indexOf('<body>'));
+  assert.match(html, /id="hub-boot"/);
+  assert.match(html, /html\.hub-booting:not\(\.hub-ready\) #home\{visibility:hidden\}/);
+  // Fallback reveal so a failed module can never leave a blank page.
+  assert.match(html, /setTimeout\([\s\S]*hub-ready[\s\S]*\},5000\)/);
+  assert.match(html, /<noscript>[\s\S]*#hub-boot\{display:none\}/);
+  const home = read('home.js');
+  assert.match(home, /!grid\.querySelector\('\.soon'\)/);
+  assert.match(home, /every\(c => c\.dataset\.hubGame\)/);
+  assert.match(home, /classList\.add\('hub-ready'\)/);
+  assert.match(home, /getElementById\('hub-boot'\)\?\.remove\(\)/);
+});
