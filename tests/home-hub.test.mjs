@@ -5,12 +5,12 @@ import { GAMES, CATEGORIES, hubState, filterGames, normaliseHome } from '../publ
 
 const read = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
-test('catalogue covers all 11 games with existing save keys and card ids', () => {
-  assert.equal(GAMES.length, 11);
-  assert.deepEqual(GAMES.map(g => g.slot), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+test('catalogue covers all 12 games with existing save keys and card ids', () => {
+  assert.equal(GAMES.length, 12);
+  assert.deepEqual(GAMES.map(g => g.slot), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.deepEqual(GAMES.map(g => g.saveKey), [
     'jd-garage-v1', 'jd-flappy-king-v1', 'jd-badge-breaker-v1', 'jd-penalty-v1',
-    'jd-pub-v1', 'jd-darts-v1', 'jd-pool-v1', 'jd-kings-game-v1', 'jd-boxing-v1', 'jd-golf-v1', 'jd-athletics-v1']);
+    'jd-pub-v1', 'jd-darts-v1', 'jd-pool-v1', 'jd-kings-game-v1', 'jd-boxing-v1', 'jd-golf-v1', 'jd-athletics-v1', 'jd-bowling-v1']);
   for (const g of GAMES) assert.ok(CATEGORIES.some(c => c.id === g.category), g.id);
 });
 
@@ -60,9 +60,9 @@ test('continue picks last played, else furthest unfinished progress', () => {
 
 test('search and category filtering', () => {
   const { games } = hubState({}, {});
-  assert.equal(filterGames(games, '', 'all').length, 11);
-  assert.deepEqual(filterGames(games, '', 'sport').map(g => g.id), ['penalty', 'darts', 'pool', 'boxing', 'golf', 'athletics']);
-  assert.deepEqual(filterGames(games, '', 'new').map(g => g.id), ['pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics']);
+  assert.equal(filterGames(games, '', 'all').length, 12);
+  assert.deepEqual(filterGames(games, '', 'sport').map(g => g.id), ['penalty', 'darts', 'pool', 'boxing', 'golf', 'athletics', 'bowling']);
+  assert.deepEqual(filterGames(games, '', 'new').map(g => g.id), ['pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics', 'bowling']);
   assert.deepEqual(filterGames(games, 'chess', 'all').map(g => g.id), ['kings-game']);
   assert.deepEqual(filterGames(games, 'POOL', 'sport').map(g => g.id), ['pool']);
   assert.equal(filterGames(games, 'zzz', 'all').length, 0);
@@ -91,6 +91,7 @@ test('search aliases: penalty/shootout/football/8-ball and friends all land', ()
   assert.deepEqual(ids("king's"), ['kings-game']);
   assert.deepEqual(ids('checkmate'), ['kings-game']);
   assert.deepEqual(ids('golf'), ['golf']);
+    assert.deepEqual(ids('ten-pin'), ['bowling']);
     assert.deepEqual(ids('closest pin'), ['golf']);
   // Multi-word: every token must match; aliases respect the category chip.
   assert.deepEqual(ids('football pool'), []);
@@ -103,7 +104,7 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   // Drag first (inline onclick), Flappy placeholder second (nth-child replace),
   // then every game's slot id in order.
   const order = ['onclick="showMenu()"', '02 / LOCKED', 'badge-breaker-slot', 'penalty-slot',
-    'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot', 'boxing-slot', 'golf-slot', 'athletics-slot'].map(x => html.indexOf(x));
+    'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot', 'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot'].map(x => html.indexOf(x));
   assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), 'home slot order');
   for (const id of ['hub-search', 'hub-chips', 'hub-stats', 'hub-continue-btn', 'hub-sound', 'heroCar'])
     assert.ok(html.includes(`id="${id}"`), id);
