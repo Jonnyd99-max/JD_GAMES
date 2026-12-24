@@ -198,3 +198,14 @@ pixel-art sprites in `public/cars/pixel/`. Each vehicle has its own
 artwork. CSS nearest-neighbour scaling keeps the pixel art crisp.
 `dealership-data.mjs` maps catalogue IDs to versioned asset URLs. Prices,
 credit rules and performance are independent of these visual assets.
+
+### Road to the Belt (boxing)
+A first-person, deterministic boxing career mini-game. Three increasingly
+difficult bouts with recurring rival M. Reed, 45-second rounds, damage-based
+points or knockout, and an isolated browser-local record, credits and endurance
+training. Dodge in the indicated direction in the final 410 ms of the wind-up,
+hold block to take reduced damage, and attack during the counter or recovery
+window. Touch controls work in landscape and portrait; A/D, hold S and J/K/L
+are keyboard alternatives. Esc pauses. Switching away or hiding the tab pauses
+a fight. Unfinished bouts are not saved; finishing awards the result once.
+Art is original generated WebP assets, no external downloads or audio.

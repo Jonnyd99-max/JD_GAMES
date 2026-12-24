@@ -178,6 +178,11 @@
   chessUrl.search=new URL(document.currentScript.src).search;
   chessScript.type='module';chessScript.src=chessUrl.href;
   document.head.appendChild(chessScript);
+  const boxingScript=document.createElement('script');
+  const boxingUrl=new URL('boxing.js',document.currentScript.src);
+  boxingUrl.search=new URL(document.currentScript.src).search;
+  boxingScript.type='module';boxingScript.src=boxingUrl.href;
+  document.head.appendChild(boxingScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');

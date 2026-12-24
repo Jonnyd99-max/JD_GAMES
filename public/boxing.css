@@ -1,0 +1,115 @@
+#boxing{padding:0;min-height:100dvh;background:#070d15;color:#f5f7fa;font-family:Arial,sans-serif}
+#boxing [hidden]{display:none!important}
+#boxing button{border:1px solid #94aac355;border-radius:12px;background:#102033dc;color:#f5f7fa;font-weight:750;touch-action:manipulation;cursor:pointer}
+#boxing button:focus-visible{outline:3px solid #ffc353;outline-offset:2px}
+#boxing button:disabled{opacity:.46;cursor:not-allowed}
+#boxing .bx-menu{min-height:100dvh;padding:clamp(16px,4vw,44px);background:linear-gradient(90deg,#060b13f5 0%,#08111de8 45%,#08111d44 100%),url('./boxing-art/card.webp') right center/cover no-repeat}
+#boxing .bx-back{padding:11px 18px;margin-bottom:12px}
+#boxing .bx-menu-content{max-width:690px}
+#boxing .bx-kicker{margin:12px 0;color:#ffbd4b;font:800 12px Arial;letter-spacing:2px}
+#boxing h1{font-size:clamp(52px,9vw,104px);line-height:.89;letter-spacing:-.045em;margin:16px 0 20px;font-style:italic}
+#boxing h1 em{color:#ffc050}
+#boxing .bx-copy{max-width:540px;color:#c7d5e5;line-height:1.6;margin:0 0 20px}
+#boxing .bx-record{color:#ebc476;font-size:13px;font-weight:800;letter-spacing:.8px;margin:12px 0}
+#boxing .bx-divisions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#boxing .bx-divisions button{padding:14px 8px;text-align:left;display:flex;flex-direction:column;gap:7px}
+#boxing .bx-divisions button[aria-pressed=true]{border:1px solid #ffb744;background:#2a261e;box-shadow:inset 0 0 20px #ffbc3910}
+#boxing .bx-divisions small{font-size:10px;color:#b5c5d6;text-transform:uppercase}
+#boxing .bx-divisions span{font-size:10px;color:#ffbd4b}
+#boxing .bx-primary{border:0;background:linear-gradient(120deg,#ffcf60,#f8a524);color:#16110b;padding:15px 18px;min-height:48px;font-weight:900;letter-spacing:.6px;width:100%;box-shadow:0 5px 24px #ff96062a}
+#boxing .bx-training{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0;padding:14px;background:#101c2bd9;border:1px solid #51647e66;border-radius:14px}
+#boxing .bx-training b,#boxing .bx-training small{display:block}
+#boxing .bx-training small{color:#adc1d4;font-size:11px;margin-top:5px}
+#boxing .bx-training button{padding:12px;font-size:12px;white-space:nowrap}
+#boxing details{max-width:600px;border-top:1px solid #6e829333;padding:12px 0;color:#b7c8d9;font-size:13px;line-height:1.5}
+#boxing summary{cursor:pointer;font-weight:800;color:#e8eef8}
+#boxing .bx-storage{color:#ffc353;font-size:12px}
+#boxing .bx-match{height:100dvh;width:100%;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#boxing .bx-stage{position:relative;width:100%;height:100%;isolation:isolate;overflow:hidden;background:#0b1624}
+#boxing .bx-ring,#boxing .bx-shade,#boxing .bx-vignette{position:absolute;inset:0;pointer-events:none}
+#boxing .bx-ring{background-position:center center;background-size:cover;transition:transform .12s}
+#boxing .bx-shade{background:linear-gradient(#0009 0%,transparent 27%,transparent 66%,#020711c9 100%)}
+#boxing .bx-rival{position:absolute;left:50%;height:94%;width:auto;max-width:67%;object-fit:contain;bottom:-21%;transform:translateX(-50%);filter:drop-shadow(0 15px 16px #0008);pointer-events:none;transition:filter .1s}
+#boxing .bx-stage[data-phase=windup] .bx-rival{filter:drop-shadow(0 0 10px #ffaf3a55) drop-shadow(0 15px 16px #0008)}
+#boxing .bx-gloves{position:absolute;left:50%;width:min(94%,1050px);height:65%;bottom:-5%;object-fit:contain;object-position:center bottom;transform:translateX(-50%);transition:transform .14s ease-out;pointer-events:none}
+#boxing .bx-stage[data-action=left] .bx-ring{transform:translateX(2.5%) scale(1.07)}
+#boxing .bx-stage[data-action=right] .bx-ring{transform:translateX(-2.5%) scale(1.07)}
+#boxing .bx-stage[data-action=left] .bx-gloves{transform:translateX(-55%) rotate(-5deg)}
+#boxing .bx-stage[data-action=right] .bx-gloves{transform:translateX(-45%) rotate(5deg)}
+#boxing .bx-stage[data-action=block] .bx-gloves{transform:translate(-50%,-10%) scale(1.15)}
+#boxing .bx-stage[data-action=jab] .bx-gloves{transform:translate(-43%,-11%) scale(1.07)}
+#boxing .bx-stage[data-action=hook] .bx-gloves{transform:translate(-58%,-5%) rotate(-10deg)}
+#boxing .bx-stage[data-action=uppercut] .bx-gloves{transform:translate(-50%,-20%) scale(1.1)}
+#boxing .bx-vignette{background:radial-gradient(ellipse at center,transparent 40%,#0104096b 100%)}
+#boxing .bx-hud{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:start;z-index:3}
+#boxing .bx-fighter{border:1px solid #adc1dd55;background:#102235cf;border-radius:12px;padding:8px 10px;max-width:340px;width:100%;justify-self:start}
+#boxing .bx-fighter.enemy{justify-self:end;text-align:right}
+#boxing .bx-fighter b{font-size:clamp(12px,2.1vw,22px);font-style:italic}
+#boxing .bx-fighter label{display:grid;grid-template-columns:58px minmax(0,1fr);gap:5px;align-items:center;margin-top:5px;text-align:left;font-size:9px;font-weight:800}
+#boxing .bx-meter{display:block;height:8px;border-radius:6px;border:1px solid #9eafbf9c;background:#030b14;overflow:hidden}
+#boxing .bx-meter i{height:100%;display:block;background:linear-gradient(90deg,#2ac34c,#96f353);transition:width .12s}
+#boxing .bx-meter.stamina i{background:linear-gradient(90deg,#f09816,#ffd748)}
+#boxing .bx-enemy-state{display:block;color:#b7d5f5;font-size:10px;font-weight:800;margin-top:5px}
+#boxing .bx-round{text-align:center;display:grid;justify-items:center;text-shadow:0 2px 10px black}
+#boxing .bx-round-num{letter-spacing:1px;font-size:10px;white-space:nowrap}
+#boxing .bx-clock{font-size:clamp(25px,4vw,44px);font-style:italic;line-height:1}
+#boxing .bx-round button{padding:5px 17px;margin-top:4px;min-height:34px}
+#boxing .bx-status{position:absolute;z-index:4;bottom:24%;left:50%;transform:translateX(-50%);width:min(48%,360px);text-align:center;padding:7px 9px;background:#09131ee6;border:1px solid #a5c2d54d;border-radius:10px;text-shadow:0 2px 5px #000}
+#boxing .bx-cue{display:block;font-size:clamp(10px,1.65vw,16px);color:#ffda74;letter-spacing:.4px}
+#boxing .bx-feedback{font-size:10px;color:#ebf2fa;display:block;min-height:12px}
+#boxing .bx-timing{position:relative;height:8px;background:#ffffff17;overflow:hidden;border-radius:6px;margin:5px 0}
+#boxing .bx-timing i{display:block;height:100%;background:#7796b3;transition:width .08s linear}
+#boxing .bx-timing[data-type=ready] i{background:#ffbd48}
+#boxing .bx-timing[data-type=open] i{background:#5bde9b}
+#boxing .bx-controls{position:absolute;z-index:5;bottom:max(10px,env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));display:flex;justify-content:space-between;gap:4px}
+#boxing .bx-bank{display:flex;gap:5px}
+#boxing .bx-bank button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:clamp(52px,10vw,118px);height:clamp(55px,15vh,112px);color:#fff;font-size:clamp(12px,2vw,24px);font-style:italic;background:linear-gradient(#26374fdd,#101626ec);border:1px solid #d5dfefbf;border-radius:15px;padding:5px;touch-action:none;white-space:nowrap;box-shadow:0 4px 13px #0006}
+#boxing .bx-bank button small{font-size:clamp(8px,1.08vw,12px);font-style:normal;margin-top:3px;line-height:1.05}
+#boxing .bx-bank button[data-ready=false]{opacity:.5}
+#boxing .bx-bank button:active,#boxing .bx-bank button[aria-pressed=true]{background:linear-gradient(#ac7627,#70511c);border-color:#ffce67;transform:scale(.97)}
+#boxing .bx-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:#020610bc;padding:12px}
+#boxing .bx-modal{max-width:440px;width:100%;background:#101f2ef5;border:1px solid #7187a881;box-shadow:0 10px 70px #000a;border-radius:18px;padding:20px;text-align:center}
+#boxing .bx-modal h2{font-style:italic;letter-spacing:-1px;font-size:clamp(25px,5vw,40px);margin:10px 0}
+#boxing .bx-result{font-size:13px;color:#c9d6e6;line-height:1.6}
+#boxing [data-bx=exit]{width:100%;min-height:40px;margin-top:8px;padding:10px;font-size:12px}
+#home .hub-art-boxing{background-position:center;background-size:cover}
+@media(orientation:portrait){
+  #boxing .bx-menu{background:linear-gradient(0deg,#060b13f8 0%,#08111deb 70%,#08111d99 100%),url('./boxing-art/card.webp') center top/auto 55% no-repeat}
+  #boxing .bx-fighter{padding:8px 6px}
+  #boxing .bx-fighter label{grid-template-columns:39px minmax(0,1fr);gap:3px;font-size:7px}
+  #boxing .bx-rival{height:78%;max-width:98%;bottom:10%}
+  #boxing .bx-gloves{width:100%;height:42%;bottom:7%}
+  #boxing .bx-controls{display:grid;grid-template-columns:1fr;gap:7px}
+  #boxing .bx-bank{justify-content:space-between}
+  #boxing .bx-bank button{height:52px;flex:1;font-size:14px}
+  #boxing .bx-status{bottom:145px;width:80%}
+  #boxing .bx-round button{min-height:44px}
+}
+@media(orientation:landscape) and (max-height:450px){
+  #boxing .bx-fighter{padding:5px 8px}
+  #boxing .bx-fighter b{font-size:15px}
+  #boxing .bx-fighter label{font-size:8px;margin-top:3px}
+  #boxing .bx-status{bottom:23%;padding:4px 6px}
+  #boxing .bx-modal{padding:12px}
+  #boxing .bx-modal h2{font-size:26px}
+  #boxing .bx-result{margin:6px 0}
+}
+@media(prefers-reduced-motion:reduce){#boxing *{transition:none!important}}
+/* Independent hands: individual punches move one glove, with short recovery. */
+#boxing .bx-rival{height:123%;max-width:none;bottom:-40%}
+#boxing .bx-gloves{width:31%;max-width:400px;height:62%;left:auto;bottom:-8%;object-fit:contain;object-position:center bottom;transform:none}
+#boxing .bx-left{left:12%}
+#boxing .bx-right{right:12%}
+#boxing .bx-stage[data-action=left] .bx-gloves{transform:translateX(-10%) rotate(-5deg)}
+#boxing .bx-stage[data-action=right] .bx-gloves{transform:translateX(10%) rotate(5deg)}
+#boxing .bx-stage[data-action=block] .bx-left{transform:translate(35%,-18%) rotate(13deg)}
+#boxing .bx-stage[data-action=block] .bx-right{transform:translate(-35%,-18%) rotate(-13deg)}
+#boxing .bx-stage[data-action=jab] .bx-left{transform:translate(57%,-24%) scale(1.08)}
+#boxing .bx-stage[data-action=jab] .bx-right{transform:none}
+#boxing .bx-stage[data-action=hook] .bx-right{transform:translate(-60%,-8%) rotate(-24deg) scale(1.1)}
+#boxing .bx-stage[data-action=hook] .bx-left{transform:none}
+#boxing .bx-stage[data-action=uppercut] .bx-right{transform:translate(-48%,-38%) scale(1.12)}
+#boxing .bx-stage[data-action=uppercut] .bx-left{transform:none}
+@media(orientation:portrait){#boxing .bx-rival{height:88%;bottom:1%;max-width:135%}#boxing .bx-gloves{width:42%;height:45%;bottom:11%}#boxing .bx-left{left:1%}#boxing .bx-right{right:1%}}
+@media(orientation:landscape){#boxing .bx-rival{height:150%;bottom:-65%}}
+#boxing .bx-round button{font-size:9px;letter-spacing:.5px}
