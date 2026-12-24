@@ -40,7 +40,7 @@ export function normaliseSave(raw){
  const pb={};for(const e of EVENTS){const v=s.pb?.[e.id];pb[e.id]=Number.isFinite(v)&&v>0?v:null}
  const medals={gold:0,silver:0,bronze:0};
  for(const m in medals)medals[m]=Math.max(0,Math.floor(s.medals?.[m])||0);
- return {coins:Math.max(0,Math.floor(s.coins)||120),kit,pb,medals,
+ return {coins:Number.isFinite(s.coins)?Math.max(0,Math.floor(s.coins)):120,kit,pb,medals,
   stats:{events:Math.max(0,Math.floor(s.stats?.events)||0),wins:Math.max(0,Math.floor(s.stats?.wins)||0),
    tournaments:Math.max(0,Math.floor(s.stats?.tournaments)||0),titles:Math.max(0,Math.floor(s.stats?.titles)||0)}};
 }
@@ -126,10 +126,22 @@ export function hurdleClear(pos,hurdle,attrs={focus:10}){
 export function placeResults(eventId,playerValue,rng=Math.random){
  const ev=eventById(eventId);
  const rows=RIVALS.map(r=>({name:r.name,color:r.color,value:rivalResult(eventId,r,rng),you:false}));
+ rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
+ // DQ/foul (null value): rivals still sorted normally, player last, and
+ // no coins or tournament points — DQ farming must earn nothing.
+ if(playerValue==null){
+  rows.push({name:'YOU',color:'#ff5317',value:null,you:true,dq:true});
+  return{rows,place:rows.length,points:0,coins:0,dq:true};
+ }
  rows.push({name:'YOU',color:'#ff5317',value:playerValue,you:true});
  rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
  const place=rows.findIndex(r=>r.you)+1;
- return{rows,place,points:9-place,coins:[120,90,70,50,40,30,20,10][place-1]};
+ return{rows,place,points:9-place,coins:[120,90,70,50,40,30,20,10][place-1],dq:false};
+}
+// Tournament bonus/title only for a full set of valid completions.
+export function tournamentBonus(place,validEvents,totalEvents=5){
+ if(validEvents<totalEvents)return 0;
+ return [400,250,150][place-1]||50;
 }
 export function formatResult(eventId,v){
  if(v==null)return'—';
@@ -141,7 +153,7 @@ export function isPB(eventId,value,pb){if(value==null)return false;if(pb==null)r
 // Proper starter's orders. The Set hold is randomised so the gun cannot be
 // timed by counting; moving before GO — or reacting in under 0.100s, the
 // real athletics threshold — is a false start.
-export const START_PHASES=['marks','set','go'];
+export const START_PHASES=['marks','set','go','resetting'];
 export function startSequence(rng=Math.random){
  return {marksMs:1100, setHoldMs:900+Math.floor(rng()*1100)}; // 0.9–2.0s hold
 }

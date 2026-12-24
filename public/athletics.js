@@ -25,7 +25,7 @@ card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">
 const slot=document.getElementById('athletics-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
 card.onclick=()=>{document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');showMenu()};
 
-let G=null,raf=null,timers=[];
+let G=null,raf=null,timers=[],attemptSeq=0;
 const later=(fn,ms)=>{const id=setTimeout(fn,ms);timers.push(id);return id};
 function clearTimers(){timers.forEach(clearTimeout);timers=[];cancelAnimationFrame(raf);raf=null}
 function soundLabels(){panel.querySelectorAll('.at-mute').forEach(b=>b.textContent=muted?'🔇 OFF':'🔊 ON')}
@@ -60,7 +60,7 @@ function startEvent(eventId,tournament){
  const ev=M.eventById(eventId),attrs=M.attributes(save);
  const rng=M.mulberry((Math.random()*1e9)|0);
  const seq=M.startSequence();
- G={ev,tournament,runner:M.createRunner(attrs),attrs,phase:'marks',falseStarts:0,settled:false,
+ G={attempt:++attemptSeq,ev,tournament,runner:M.createRunner(attrs),attrs,phase:'marks',falseStarts:0,settled:false,
    rivalResults:M.RIVALS.map(r=>({rival:r,value:M.rivalResult(ev.id,r,rng)})),
    hurdleIdx:0,airborneUntil:-1,fallen:new Set(),angle:0,angleStart:0,flight:null,result:null,goAt:0,
    reaction:null,phaseAt:performance.now(),seq,photoAt:0};
@@ -69,22 +69,25 @@ function startEvent(eventId,tournament){
  $('.at-stamina-wrap').hidden=!ev.stamina;$('.at-angle-wrap').hidden=true;
  $('.at-reaction').textContent='—';$('.at-clock').textContent='0.00s';
  status('On your marks…');tone(392,.28,'triangle',.28);loop();
- later(()=>{if(!G||G.phase!=='marks')return;G.phase='set';G.phaseAt=performance.now();status('Set…');tone(587,.28,'triangle',.28);
-  later(()=>{if(!G||G.phase!=='set')return;G.phase='running';G.phaseAt=performance.now();G.goAt=performance.now();G.lastFrame=0;
+ const attempt=G.attempt;
+ later(()=>{if(!G||G.attempt!==attempt||G.phase!=='marks')return;G.phase='set';G.phaseAt=performance.now();status('Set…');tone(587,.28,'triangle',.28);
+  later(()=>{if(!G||G.attempt!==attempt||G.phase!=='set')return;G.phase='running';G.phaseAt=performance.now();G.goAt=performance.now();G.lastFrame=0;
    status('GO! Alternate L / R!');tone(1046,.45,'square',.3);tone(1568,.3,'sine',.16,.02)},seq.setHoldMs);
  },seq.marksMs);
 }
 function falseStart(reason=''){
- G.falseStarts++;G.phase='false';tone(196,.4,'sawtooth',.25);
+ if(!G||G.phase==='resetting'||G.phase==='done'||G.settled)return;
+ G.falseStarts++;G.phase='resetting';tone(196,.4,'sawtooth',.25);
  if(G.falseStarts>=2){finishEvent(null,'Disqualified — two false starts.');return}
  status('FALSE START! '+(reason?reason+' ':'')+'One more and you are out.');draw();clearTimers();
- const ev=G.ev,t=G.tournament,fs=G.falseStarts;
- later(()=>{startEvent(ev.id,t);if(G)G.falseStarts=fs},1100);
+ const ev=G.ev,t=G.tournament,fs=G.falseStarts,attempt=G.attempt;
+ later(()=>{if(!G||G.attempt!==attempt||G.phase!=='resetting')return;startEvent(ev.id,t);if(G)G.falseStarts=fs},1100);
 }
 function press(side){
  if(!G)return;
  const btn=panel.querySelector(`[data-at="${side==='L'?'left':'right'}"]`);
  btn?.classList.add('hit');setTimeout(()=>btn?.classList.remove('hit'),90);
+ if(G.phase==='resetting'||G.phase==='done')return; // inputs ignored while resetting — second false start only on new attempt
  if(G.phase==='marks'||G.phase==='set'){falseStart('Moved before the gun.');return}
  if(G.phase!=='running')return;
  const now=(performance.now()-G.goAt)/1000;
@@ -122,7 +125,7 @@ function loop(){
  if(!G)return;
  const now=performance.now();let last=G.lastFrame||now;G.lastFrame=now;
  const dt=Math.min(.05,(now-last)/1000),ev=G.ev,r=G.runner;
- if(G.phase==='marks'||G.phase==='set'||G.phase==='false'){draw();raf=requestAnimationFrame(loop);return}
+ if(G.phase==='marks'||G.phase==='set'||G.phase==='resetting'){draw();raf=requestAnimationFrame(loop);return}
  if(G.phase==='photo'){draw();raf=requestAnimationFrame(loop);return}
  if(G.phase==='running'||G.phase==='angle'){
   M.stepRunner(r,dt,ev.type==='race'?ev:{...ev,distance:1e9});
@@ -153,43 +156,42 @@ function finishEvent(value,note=''){
  }
  G.settled=true;G.phase='done';clearTimers();draw();
  const ev=G.ev;
- const placed=value==null?{rows:[...G.rivalResults.map(x=>({name:x.rival.name,color:x.rival.color,value:x.value,you:false})),{name:'YOU',color:'#ff5317',value:null,you:true}],place:8,points:1,coins:10}
-  :(()=>{const rows=G.rivalResults.map(x=>({name:x.rival.name,color:x.rival.color,value:x.value,you:false}));
-    rows.push({name:'YOU',color:'#ff5317',value,you:true});
-    rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
-    const place=rows.findIndex(x=>x.you)+1;
-    return{rows,place,points:9-place,coins:[120,90,70,50,40,30,20,10][place-1]}})();
+ const placed=(()=>{const rows=G.rivalResults.map(x=>({name:x.rival.name,color:x.rival.color,value:x.value,you:false}));
+  rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
+  if(value==null){rows.push({name:'YOU',color:'#ff5317',value:null,you:true,dq:true});return{rows,place:rows.length,points:0,coins:0,dq:true}}
+  rows.push({name:'YOU',color:'#ff5317',value,you:true});rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
+  const place=rows.findIndex(x=>x.you)+1;return{rows,place,points:9-place,coins:[120,90,70,50,40,30,20,10][place-1],dq:false}})();
  const pb=M.isPB(ev.id,value,save.pb[ev.id]);
  save.coins+=placed.coins;save.stats.events++;if(placed.place===1)save.stats.wins++;
  if(pb)save.pb[ev.id]=value;
  if(placed.place<=3)save.medals[['gold','silver','bronze'][placed.place-1]]++;
  let tourneyHtml='',nextBtn='';
  if(G.tournament){
-  const t=G.tournament;t.coins+=placed.coins;
-  for(const row of placed.rows){const pts=9-(placed.rows.indexOf(row)+1);t.points[row.name]=(t.points[row.name]||0)+pts}
+  const t=G.tournament;t.coins+=placed.coins;t.valid=(t.valid||0)+(value!=null?1:0);
+  placed.rows.forEach((row,i)=>{const pts=row.dq?0:9-(i+1);t.points[row.name]=(t.points[row.name]||0)+pts})
   if(t.index<4)nextBtn=`<button class="at-btn primary" data-at="next">NEXT EVENT: ${M.EVENTS[t.index+1].name} →</button>`;
   else{
    const standings=Object.entries(t.points).sort((a,b)=>b[1]-a[1]);
    const place=standings.findIndex(([n])=>n==='YOU')+1;
-   const bonus=[400,250,150][place-1]||50;save.coins+=bonus;save.stats.tournaments++;
-   if(place===1)save.stats.titles++;
-   tourneyHtml=`<h3>🏟️ Tournament standings — you finished ${place}${['st','nd','rd'][place-1]||'th'} (+◉${bonus} bonus)</h3>
+   const bonus=M.tournamentBonus(place,t.valid||0,5);save.coins+=bonus;save.stats.tournaments++;
+   if(place===1&&bonus>0)save.stats.titles++;
+   tourneyHtml=`<h3>🏟️ Tournament standings — you finished ${place}${['st','nd','rd'][place-1]||'th'} (${bonus?'+◉'+bonus+' bonus':'no bonus — valid completion in all 5 events required'})</h3>
    <table>${standings.map(([n,p],i)=>`<tr class="${n==='YOU'?'you':''}"><td>${i+1}</td><td>${n}</td><td>${p} pts</td></tr>`).join('')}</table>`;
   }
  }
  persist();
  if(placed.place===1)[523,659,784,1046].forEach((f,i)=>tone(f,.3,'triangle',.25,i*.11));
- $('.at-modal').innerHTML=`<h2>${ev.icon} ${ev.name} — ${placed.place}${['st','nd','rd'][placed.place-1]||'th'} place</h2>
+ $('.at-modal').innerHTML=`<h2>${ev.icon} ${ev.name} — ${placed.dq?'DQ / FOUL':placed.place+(['st','nd','rd'][placed.place-1]||'th')+' place'}</h2>
  ${note?`<p>${note}</p>`:''}<p>Your result: <b>${M.formatResult(ev.id,value)}</b>${pb?' · 🎉 NEW PB!':''} · +◉${placed.coins} coins</p>
  <p>Reaction: <b>${M.formatReaction(G.reaction)}</b>${ev.type==='race'&&value!=null?' · Nearest rival margin: <b>'+M.finishMargin(value,G.rivalResults.map(x=>x.value)).toFixed(3)+'s</b>':''}</p>
- <table>${placed.rows.map((row,i)=>`<tr class="${row.you?'you':''}"><td>${i+1}</td><td>${row.name}</td><td>${M.formatResult(ev.id,row.value)}</td></tr>`).join('')}</table>
+ <table>${placed.rows.map((row,i)=>`<tr class="${row.you?'you':''}"><td>${i+1}</td><td>${row.name}</td><td>${row.dq?'DQ':M.formatResult(ev.id,row.value)}</td></tr>`).join('')}</table>
  ${tourneyHtml}<p>${nextBtn} <button class="at-btn" data-at="again">RETRY EVENT</button> <button class="at-btn" data-at="menu">EVENTS</button></p>`;
  $('.at-overlay').hidden=false;
  $('.at-modal').querySelector('[data-at="again"]').onclick=()=>startEvent(ev.id,null);
  $('.at-modal').querySelector('[data-at="menu"]').onclick=showMenu;
  const nb=$('.at-modal').querySelector('[data-at="next"]');
  if(nb)nb.onclick=()=>{const t=G.tournament;t.index++;startEvent(M.EVENTS[t.index].id,t)};
- status(note||`Finished ${placed.place}${['st','nd','rd'][placed.place-1]||'th'} — ${M.formatResult(ev.id,value)}`);
+ status(note||(placed.dq?'DQ — no coins or points.':`Finished ${placed.place}${['st','nd','rd'][placed.place-1]||'th'} — ${M.formatResult(ev.id,value)}`));
 }
 // --- Stadium drawing -------------------------------------------------------
 const CROWD=(()=>{const rng=M.mulberry(42),a=[];
@@ -255,7 +257,7 @@ function drawRunner(x,y,scale,kit,phase,opts={}){
 }
 function draw(){
  const W=canvas.width,H=canvas.height,ev=G?.ev||M.EVENTS[0],r=G?.runner,now=performance.now();
- const startPhase=G&&(G.phase==='marks'||G.phase==='set'||G.phase==='false');
+ const startPhase=G&&(G.phase==='marks'||G.phase==='set'||G.phase==='resetting');
  const cam=r?(startPhase?-7:Math.max(-7,r.pos-14)):0,pxPerM=ev.id==='400m'?15:22;
  const X=m=>(m-cam)*pxPerM+40;
  // dusk sky
@@ -343,7 +345,7 @@ function draw(){
   ctx.fillStyle='#334155';ctx.fillRect(X(h)-8,hy-3,18,4);ctx.restore()}
  // rivals
  const t=G&&G.goAt?(now-G.goAt)/1000:0;
- const pose=startPhase?(G.phase==='false'?'run':G.phase):'run';
+ const pose=startPhase?(G.phase==='resetting'?'run':G.phase):'run';
  if(G)G.rivalResults.forEach((x,i)=>{
   let pos=0;
   if(ev.type==='race'){
@@ -372,7 +374,7 @@ function draw(){
     ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(jx+17,jy-9,3.6,0,7);ctx.fill();return;
    }
   }
-  const pPose=startPhase?(G.phase==='false'?'run':G.phase):(G.airborneUntil>r.pos||G.phase==='flight'?'air':'run');
+  const pPose=startPhase?(G.phase==='resetting'?'run':G.phase):(G.airborneUntil>r.pos||G.phase==='flight'?'air':'run');
   drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:pPose,skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe});
   if(G.phase==='angle'){ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.setLineDash([6,5]);
    ctx.beginPath();ctx.moveTo(px,py-32);const a=G.angle*Math.PI/180;
@@ -388,7 +390,7 @@ function draw(){
   ctx.textAlign='left'};
  if(G?.phase==='marks')big('ON YOUR MARKS','#fff','Wait for the gun…');
  else if(G?.phase==='set')big('SET…','#ffd166','Hold… hold…');
- else if(G?.phase==='false')big('FALSE START!','#ef4444','Back to the blocks');
+ else if(G?.phase==='resetting')big('FALSE START!','#ef4444','Back to the blocks');
  else if(G?.phase==='running'&&now-G.goAt<650)big('GO!','#4ade80',G.reaction!=null?'Reaction '+M.formatReaction(G.reaction):'');
  else if(G?.phase==='photo'){
   if(now-G.photoAt<160){ctx.fillStyle='rgba(255,255,240,.75)';ctx.fillRect(0,0,W,H)}
