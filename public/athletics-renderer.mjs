@@ -23,12 +23,47 @@ function capsule(parent,mat,r,len,x,y,z){
  const m=new T.Mesh(new T.CapsuleGeometry(r,len,4,10),mat);m.position.set(x,y,z);
  m.castShadow=true;parent.add(m);return m;
 }
+// Camera-facing label board (camera sits at +X, so signs face +X and read
+// left-to-right toward the race direction, -Z).
+function sign(parent,text,x,y,z,w=2.6,h=.62,bg='#0b1c33',fg='#ffd166'){
+ const tex=texture(512,128,(c,cw,ch)=>{c.fillStyle=bg;c.fillRect(0,0,cw,ch);
+  c.strokeStyle=fg;c.lineWidth=10;c.strokeRect(5,5,cw-10,ch-10);
+  c.fillStyle=fg;c.font=`900 ${Math.min(64,470/(text.length*.60))}px Arial`;
+  c.textAlign='center';c.textBaseline='middle';
+  c.fillText(text,cw/2,ch/2+2)});
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));
+ m.rotation.y=Math.PI/2;m.position.set(x,y,z);parent.add(m);
+ box(parent,std('#111827',.6),.08,y,.08,x,y/2,z,true); // post, ground to sign centre
+ return m;
+}
+// Amber/black chevron warning strip laid flat over the runway.
+function warningZone(parent,x,width,fromD,toD){
+ const tex=texture(128,128,(c,w,h)=>{c.fillStyle='#f59e0b';c.fillRect(0,0,w,h);
+  c.fillStyle='#111827';for(let i=-1;i<3;i++){c.beginPath();
+   c.moveTo(i*64,h);c.lineTo(i*64+32,0);c.lineTo(i*64+64,0);c.lineTo(i*64+32,h);c.fill()}},1,(toD-fromD)/1.2);
+ const mat=new T.MeshBasicMaterial({map:tex,transparent:true,opacity:.92});
+ const m=new T.Mesh(new T.PlaneGeometry(width,toD-fromD),mat);
+ m.rotation.x=-Math.PI/2;m.position.set(x,.018,Z((fromD+toD)/2));
+ m.receiveShadow=true;parent.add(m);return mat;
+}
+function cone(parent,x,z){
+ const m=new T.Mesh(new T.ConeGeometry(.17,.46,14),std('#f97316',.55));
+ m.position.set(x,.23,z);m.castShadow=true;parent.add(m);
+ const band=new T.Mesh(new T.CylinderGeometry(.105,.13,.10,14),basic('#ffffff'));
+ band.position.set(x,.24,z);parent.add(band);
+ box(parent,std('#c2410c',.7),.34,.035,.34,x,.018,z,true);
+}
 
 // Articulated low-poly runner: jointed hips/knees/shoulders/elbows so the
 // stride, blocks crouch and hurdle clearance read properly in 3D.
 class Runner3D{
  constructor(kit,skin,hair,bib,opts={}){
-  this.root=new T.Group();this.kitMat=std(kit,.55);this.skinMat=std(skin,.6);
+  // The model/poses are authored facing local +Z (lean, elbow/knee bends,
+  // hurdle lead leg), but the race runs toward world -Z (Z(d)=-d). Turn
+  // the whole runner around so they face — and stride — down the track
+  // instead of running backwards in every event.
+  this.root=new T.Group();this.root.rotation.y=Math.PI;
+  this.kitMat=std(kit,.55);this.skinMat=std(skin,.6);
   this.shoeMat=std(opts.shoe||'#f8fafc',.4);this.bandMat=std(opts.headband||kit,.5);
   this.gloveMat=opts.glove?std(opts.glove,.5):this.skinMat;
   this.hips=new T.Group();this.hips.position.y=.96;this.root.add(this.hips);
@@ -36,18 +71,18 @@ class Runner3D{
   shorts.geometry.translate(0,0,0);
   this.torso=new T.Group();this.torso.position.y=.06;this.hips.add(this.torso);
   const vest=capsule(this.torso,this.kitMat,.17,.34,0,.30,0);vest.scale.set(1.15,1,.78);
-  const stripe=box(this.torso,basic('#ffffff'),.05,.5,.02,0,.30,-.145);stripe.rotation.x=.06;
+  const stripe=box(this.torso,basic('#ffffff'),.05,.5,.02,0,.30,.145);stripe.rotation.x=-.06;
   if(bib){
    const bt=texture(128,96,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);
     c.fillStyle='#111827';c.font='900 44px Arial';c.textAlign='center';c.fillText(bib,w/2,62)});
    const bp=new T.Mesh(new T.PlaneGeometry(.26,.19),new T.MeshBasicMaterial({map:bt}));
-   bp.position.set(0,.30,.15);bp.rotation.y=Math.PI;this.torso.add(bp); // camera side
+   bp.position.set(0,.30,.15);this.torso.add(bp); // chest, facing local +Z (race direction)
   }
   this.head=new T.Group();this.head.position.set(0,.68,0);this.torso.add(this.head);
   const skull=new T.Mesh(new T.SphereGeometry(.135,20,16),this.skinMat);
   skull.position.y=.10;skull.castShadow=true;this.head.add(skull);
   const hairM=new T.Mesh(new T.SphereGeometry(.14,20,12,0,Math.PI*2,0,Math.PI*.55),std(hair,.8));
-  hairM.position.set(0,.115,.012);this.head.add(hairM);
+  hairM.position.set(0,.115,-.012);this.head.add(hairM); // swept to the back of the head
   const band=new T.Mesh(new T.TorusGeometry(.135,.022,8,24),this.bandMat);
   band.rotation.x=Math.PI/2-.25;band.position.y=.15;this.head.add(band);
   const limb=(parent,x,y,r,len,mat)=>{
@@ -67,8 +102,8 @@ class Runner3D{
   this.shinL=limb(this.legL,0,-.44,0,0,this.skinMat);this.shinR=limb(this.legR,0,-.44,0,0,this.skinMat);
   for(const shin of [this.shinL,this.shinR]){
    capsule(shin,this.skinMat,.055,.32,0,-.19,0);
-   const shoe=box(shin,this.shoeMat,.10,.07,.27,0,-.42,-.05,true);
-   box(shin,basic('#ffd166'),.105,.025,.10,0,-.45,-.13);
+   const shoe=box(shin,this.shoeMat,.10,.07,.27,0,-.42,.05,true); // toe toward local +Z
+   box(shin,basic('#ffd166'),.105,.025,.10,0,-.45,.13);
   }
  }
  setKit(kit,shoe,glove,headband){
@@ -318,8 +353,26 @@ export class AthleticsRenderer{
    for(const sx of[-.52,.52])box(this.fallenHurdle,std('#334155',.45,.55),.055,1.02,.055,sx,-.43,0);
    this.fallenHurdle.visible=false;g.add(this.fallenHurdle);
   }else{this.hurdleBars=null;this.fallenHurdle=null}
+  this.warningMats=[];
   if(ev.type==='jump'){
-   box(g,basic('#ffffff'),1.22,.03,.30,laneX(3),.015,Z(38)); // take-off board
+   const bx=laneX(3);
+   // Distinct blue runway with bright edges so the approach reads clearly.
+   const runway=new T.Mesh(new T.PlaneGeometry(1.22,38),std('#1d4ed8',.85));
+   runway.rotation.x=-Math.PI/2;runway.position.set(bx,.012,Z(19));
+   runway.receiveShadow=true;g.add(runway);
+   for(const side of[-1,1])box(g,basic('#ffffff'),.07,.016,38,bx+side*.645,.014,Z(19));
+   // Pulsing chevron warning zone over the last 4m before the board.
+   this.warningMats.push(warningZone(g,bx,1.22,34,37.83));
+   sign(g,'⚠ BOARD AHEAD',bx-1.85,.85,Z(34),3.1,.66,'#451a03','#fbbf24');
+   // Bright take-off board + red plasticine foul strip right beyond it.
+   box(g,basic('#ffffff'),1.34,.07,.34,bx,.035,Z(38),true);
+   box(g,basic('#ef4444'),1.34,.09,.16,bx,.045,Z(38.26),true);
+   for(const side of[-1,1]){ // board edge posts + cones
+    box(g,basic('#ffd166'),.09,.85,.09,bx+side*.78,.42,Z(38),true);
+    cone(g,bx+side*1.05,Z(37.55));cone(g,bx+side*1.05,Z(38.55));
+   }
+   sign(g,'TAKE-OFF BOARD',bx-2.45,1.05,Z(38),3.6,.72,'#052e16','#4ade80');
+   sign(g,'FOUL →',bx-2.45,.62,Z(39.6),2.2,.58,'#450a0a','#fca5a5');
    const sandTex=texture(256,256,(c,w,h)=>{c.fillStyle='#e8cf96';c.fillRect(0,0,w,h);
     for(let i=0;i<6000;i++){c.fillStyle=`rgba(${rnd()<.5?'255,244,205':'150,112,52'},${.1+rnd()*.2})`;
      c.fillRect(rnd()*w,rnd()*h,2,2)}
@@ -327,25 +380,49 @@ export class AthleticsRenderer{
     for(let i=1;i<9;i++){c.beginPath();c.moveTo(i*w/9,0);c.lineTo(i*w/9,h);c.stroke()}});
    const pit=new T.Mesh(new T.BoxGeometry(2.9,.14,9.5),
     new T.MeshStandardMaterial({map:sandTex,roughness:1}));
-   pit.position.set(laneX(3),.05,Z(43.2));pit.receiveShadow=true;g.add(pit);
-   box(g,std('#7c5a1e',.8),3.1,.18,.18,laneX(3),.07,Z(38.35),true);
-   for(let d=40;d<=48;d+=2){ // distance markers beside the pit
-    const mt=texture(96,64,(c,w,h)=>{c.fillStyle='#0b1c33';c.fillRect(0,0,w,h);
-     c.fillStyle='#ffd166';c.font='900 34px Arial';c.textAlign='center';c.fillText(d+'m',w/2,44)});
-    const mk=new T.Mesh(new T.PlaneGeometry(.8,.53),new T.MeshBasicMaterial({map:mt}));
-    mk.rotation.y=Math.PI/2;mk.position.set(laneX(3)+1.85,.32,Z(d));g.add(mk);
-   }
+   pit.position.set(bx,.05,Z(43.2));pit.receiveShadow=true;g.add(pit);
+   // Bright pit border so the landing area pops against the track.
+   for(const side of[-1,1])box(g,basic('#ffffff'),.10,.16,9.7,bx+side*1.5,.08,Z(43.2),true);
+   box(g,basic('#ffffff'),3.1,.16,.12,bx,.08,Z(48.05),true);
+   sign(g,'SAND PIT',bx-2.9,.8,Z(43.2),2.6,.62);
+   for(let d=40;d<=48;d+=2) // distance markers beside the pit
+    sign(g,(d-38)+'m',bx-2.35,.34,Z(d),.95,.5);
   }
   if(ev.type==='throw'){
-   box(g,basic('#ffffff'),8*LANE_W,.014,.18,0,.009,Z(35)); // foul line
-   // Landing sector lines fanning from the line.
+   const bx=laneX(3);
+   // Distinct runway + pulsing warning zone before the foul line.
+   const runway=new T.Mesh(new T.PlaneGeometry(1.22,35),std('#1d4ed8',.85));
+   runway.rotation.x=-Math.PI/2;runway.position.set(bx,.012,Z(17.5));
+   runway.receiveShadow=true;g.add(runway);
+   for(const side of[-1,1])box(g,basic('#ffffff'),.07,.016,35,bx+side*.645,.014,Z(17.5));
+   this.warningMats.push(warningZone(g,bx,1.22,31,34.8));
+   sign(g,'⚠ LINE AHEAD',bx-1.85,.85,Z(31),3.1,.66,'#451a03','#fbbf24');
+   // Thick bright foul line across every lane + red strip beyond it.
+   box(g,basic('#ffffff'),8*LANE_W,.05,.34,0,.025,Z(35),true);
+   box(g,basic('#ef4444'),8*LANE_W,.055,.20,0,.028,Z(35.28),true);
+   for(const side of[-1,1]){
+    box(g,basic('#ffd166'),.10,1.0,.10,side*(4*LANE_W+.25),.5,Z(35),true);
+    cone(g,bx+side*1.05,Z(34.5));cone(g,bx+side*1.05,Z(35.65));
+   }
+   sign(g,'FOUL LINE',bx-2.6,1.05,Z(35),3.2,.72,'#450a0a','#fca5a5');
+   sign(g,'DO NOT CROSS',bx-2.6,.60,Z(36.8),3.2,.58,'#450a0a','#ffffff');
+   // Shaded landing sector + bright yellow sector lines fanning out.
+   const sectorGeo=new T.BufferGeometry().setFromPoints([
+    new T.Vector3(bx,.006,Z(35)),new T.Vector3(bx-15.2,.006,Z(130)),
+    new T.Vector3(bx+15.2,.006,Z(130))]);
+   sectorGeo.setIndex([0,1,2]);sectorGeo.computeVertexNormals();
+   const sector=new T.Mesh(sectorGeo,
+    new T.MeshBasicMaterial({color:'#22c55e',transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide}));
+   g.add(sector);
    for(const a of[-.16,.16]){
-    const len=95,line=box(g,basic('#f8fafc'),.07,.012,len,
-     laneX(3)+Math.sin(a)*len/2,.01,Z(35)-Math.cos(a)*len/2);
+    const len=95,line=box(g,basic('#ffd166'),.14,.02,len,
+     bx+Math.sin(a)*len/2,.014,Z(35)-Math.cos(a)*len/2);
     line.rotation.y=a;
    }
-   for(let d=50;d<=120;d+=10)
-    box(g,basic('rgba(255,255,255,.7)'),7,.010,.12,laneX(3),.008,Z(d));
+   for(let d=50;d<=120;d+=10){
+    box(g,basic('#ffffff'),7,.016,.16,bx,.012,Z(d));
+    sign(g,(d-35)+'m',bx-4.6,.42,Z(d),1.25,.56);
+   }
   }
  }
  resize(){
@@ -395,8 +472,10 @@ export class AthleticsRenderer{
     for(const h of st.fallen)this.hurdleBars.setMatrixAt(this.hurdleIndex.get(h+':3'),m4);
     this.hurdleBars.instanceMatrix.needsUpdate=true;
     this.fallenHurdle.visible=true;
-    this.fallenHurdle.position.set(laneX(3),.10,Z(fallen)+.55);
-    this.fallenHurdle.rotation.x=1.35;
+    // Knocked forward, in the race direction (-Z): bar lands ahead of the
+    // hurdle line, legs trail back toward the runner.
+    this.fallenHurdle.position.set(laneX(3),.10,Z(fallen)-.55);
+    this.fallenHurdle.rotation.x=-1.35;
    }else this.fallenHurdle.visible=false;
   }
   // Javelin flight + trajectory.
@@ -405,7 +484,7 @@ export class AthleticsRenderer{
   if(showJav&&st.flight){
    const f=st.flight,d=35+f.dist*f.t,h=1.9+Math.sin(f.t*Math.PI)*Math.min(16,f.dist*.20);
    this.javelin.position.set(laneX(3),h,Z(d));
-   this.javelin.rotation.x=(f.t-.5)*.9;
+   this.javelin.rotation.x=(.5-f.t)*.9; // nose (-Z tip) up early, down late
    const pos=this.traj.geometry.attributes.position;
    for(let i=0;i<pos.count;i++){
     const t=i/(pos.count-1);
@@ -414,7 +493,7 @@ export class AthleticsRenderer{
    pos.needsUpdate=true;this.traj.computeLineDistances();
   }else if(showJav){
    this.javelin.position.set(laneX(3),1.85,Z(p.pos+.4));
-   this.javelin.rotation.x=-.5;
+   this.javelin.rotation.x=.5; // held nose-up, pointing down the runway
   }
   // Angle guide: dashed line at current angle, green window wedge lines.
   this.angleLine.visible=st.phase==='angle';
@@ -424,8 +503,9 @@ export class AthleticsRenderer{
    pos.setXYZ(1,laneX(3),1.5+Math.sin(a)*7,Z(p.pos)-Math.cos(a)*7);
    pos.needsUpdate=true;this.angleLine.computeLineDistances();
   }
-  // Crowd bounce + scoreboard.
+  // Crowd bounce + scoreboard + pulsing field-event warning zones.
   this.crowd.position.y=Math.sin(performance.now()/280)*(st.phase==='running'||st.phase==='photo'?.07:.025);
+  for(const m of this.warningMats??[])m.opacity=.72+.28*Math.sin(performance.now()/190);
   this.setScore(st.clockText,st.scoreSub);
   // Broadcast tracking camera: side-on, slightly ahead of the player.
   const focusD=st.phase==='flight'&&ev.type==='throw'&&st.flight

@@ -241,3 +241,38 @@ test('3D stadium: lazy Three.js renderer, bowling vendor reuse, 2D fallback',()=
  for(const needle of [/draw3dOverlay/,/ON YOUR MARKS/,/PHOTO FINISH/,/RELEASE /])
   assert.match(ui,needle);
 });
+
+test('3D runners face the race direction; field lines are unmissable',()=>{
+ const ui=read('athletics.js'),r=read('athletics-renderer.mjs');
+ // Model is authored facing local +Z, race runs to world -Z: root turned
+ // 180° so lean/stride/hurdle lead leg point down the track, all events.
+ assert.match(r,/this\.root\.rotation\.y=Math\.PI/);
+ // Front-facing details on local +Z: chest bib, shoe toes, hair at back.
+ assert.match(r,/bp\.position\.set\(0,\.30,\.15\);this\.torso\.add\(bp\)/);
+ assert.doesNotMatch(r,/bp\.rotation\.y=Math\.PI/);
+ assert.match(r,/\.42,\.05,true\); \/\/ toe toward local \+Z/);
+ assert.match(r,/hairM\.position\.set\(0,\.115,-\.012\)/);
+ // Javelin nose up early/down late; fallen hurdle tips forward (-Z).
+ assert.match(r,/this\.javelin\.rotation\.x=\(\.5-f\.t\)\*\.9/);
+ assert.match(r,/fallenHurdle\.position\.set\(laneX\(3\),\.10,Z\(fallen\)-\.55\)/);
+ assert.match(r,/fallenHurdle\.rotation\.x=-1\.35/);
+ // Long jump: blue runway, pulsing chevron warning zone, bright board,
+ // red foul strip, cones/posts and labelled signs.
+ for(const needle of [/warningZone\(g,bx,1\.22,34,37\.83\)/,/TAKE-OFF BOARD/,
+   /BOARD AHEAD/,/FOUL →/,/SAND PIT/,/basic\('#ef4444'\),1\.34,\.09,\.16/,
+   /cone\(g,bx\+side\*1\.05/])
+  assert.match(r,needle);
+ // Javelin: warning zone, thick foul line + red strip, DO NOT CROSS,
+ // shaded sector, yellow sector lines, distance labels.
+ for(const needle of [/warningZone\(g,bx,1\.22,31,34\.8\)/,/FOUL LINE/,
+   /DO NOT CROSS/,/LINE AHEAD/,/basic\('#ffd166'\),\.14,\.02/,
+   /sign\(g,\(d-35\)\+'m'/])
+  assert.match(r,needle);
+ // Warning zones pulse in frame(); signs face the +X camera.
+ assert.match(r,/warningMats/);
+ assert.match(r,/m\.rotation\.y=Math\.PI\/2;m\.position\.set\(x,y,z\)/);
+ // 2D fallback carries the same obvious markings.
+ for(const needle of [/TAKE-OFF BOARD/,/FOUL LINE — DO NOT CROSS/,
+   /⚠ BOARD/,/⚠ LINE/])
+  assert.match(ui,needle);
+});
