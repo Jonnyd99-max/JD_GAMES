@@ -1,0 +1,36 @@
+#athletics{background:radial-gradient(circle at 80% 0,#3b1503,transparent 35%),#080b0f}
+.at-wrap{max-width:1100px;margin:auto}
+.at-record{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.at-record span{background:#121820;border:1px solid #303945;border-radius:12px;padding:10px 16px}
+.at-record small{display:block;color:#8e98a6;letter-spacing:2px;font-size:10px}
+.at-record b{font-size:20px}
+.at-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}
+.at-card{background:linear-gradient(160deg,#182233,#10161f);border:1px solid #303945;border-radius:16px;padding:18px;text-align:left;color:#f5f0e8}
+.at-card:hover{border-color:#ff5317}.at-card .at-icon{font-size:44px}.at-card h3{margin:8px 0 4px;font-size:21px}
+.at-card p{color:#aeb9c6;margin:4px 0}.at-card .at-pb{color:#ffd166;font-weight:800}
+.at-btn{background:#1b232d;border:1px solid #4a5664;border-radius:10px;padding:10px 16px;font-weight:800;color:#f5f0e8}
+.at-btn.primary{background:#ff5317;border-color:#ff7848;color:#fff}
+.at-btn:disabled{opacity:.45}
+.at-attrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.at-attr{background:#121820;border:1px solid #303945;border-radius:12px;padding:12px}
+.at-attr i{display:block;height:8px;background:#222;border-radius:4px;margin-top:8px;overflow:hidden}
+.at-attr em{display:block;height:100%;background:linear-gradient(90deg,#ff5317,#ffd166)}
+.at-stage{position:relative;border-radius:18px;overflow:hidden;border:1px solid #303945}
+.at-stage canvas{display:block;width:100%;height:auto;touch-action:none;background:#0b1e3a}
+.at-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,8,14,.72);padding:16px}
+.at-overlay[hidden]{display:none}
+.at-modal{background:#121c29;border:1px solid #3b4a5e;border-radius:18px;padding:22px;max-width:560px;width:100%;max-height:92%;overflow:auto}
+.at-modal table{width:100%;border-collapse:collapse;margin:10px 0}
+.at-modal td,.at-modal th{padding:7px 8px;border-bottom:1px solid #263242;text-align:left}
+.at-modal tr.you{color:#ffd166;font-weight:900}
+.at-status{font-size:19px;font-weight:800;min-height:26px;margin:10px 2px}
+.at-hud{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:800}
+.at-meter{height:14px;background:#1a2431;border-radius:7px;overflow:hidden;margin:6px 0}
+.at-meter i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#ffd166);transition:width .12s}
+.at-meter.stamina i{background:linear-gradient(90deg,#ef4444,#f59e0b,#22c55e)}
+.at-controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:14px 0;touch-action:none;user-select:none;-webkit-user-select:none}
+.at-controls button{padding:30px 8px;font-size:30px;font-weight:1000;border-radius:18px;border:2px solid #4a5664;background:linear-gradient(180deg,#24344a,#141e2c);color:#fff;touch-action:none}
+.at-controls button:active,.at-controls button.hit{background:#ff5317;border-color:#ffd166;transform:scale(.97)}
+.at-controls .at-action{background:linear-gradient(180deg,#7c2d12,#431407);border-color:#ff7848;font-size:22px}
+.at-note{color:#8e98a6}
+@media(max-width:640px){.at-controls button{padding:34px 4px;font-size:26px}.at-status{font-size:16px}}

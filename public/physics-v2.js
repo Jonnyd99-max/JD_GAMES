@@ -188,6 +188,11 @@
   golfUrl.search=new URL(document.currentScript.src).search;
   golfScript.type='module';golfScript.src=golfUrl.href;
   document.head.appendChild(golfScript);
+  const athleticsScript=document.createElement('script');
+  const athleticsUrl=new URL('athletics.js',document.currentScript.src);
+  athleticsUrl.search=new URL(document.currentScript.src).search;
+  athleticsScript.type='module';athleticsScript.src=athleticsUrl.href;
+  document.head.appendChild(athleticsScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
