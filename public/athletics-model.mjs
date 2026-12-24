@@ -66,13 +66,17 @@ export function tap(runner,side,now){
  const alternating=runner.lastSide&&runner.lastSide!==side;
  const first=!runner.lastSide;
  runner.lastSide=side;runner.lastTap=now;
- if(first){runner.speed+=.55;return{boost:.55,alternating:false}}
+ if(first){runner.speed+=1.05;return{boost:1.05,alternating:false}}
  if(!alternating){runner.same++;const boost=.07;runner.speed=Math.min(runner.speed+boost,5);return{boost,alternating:false,same:true}}
  runner.alternations++;
  // Rhythm window: alternating every 70–220ms is ideal; focus widens it.
  const lo=.07,hi=.22+runner.attrs.focus*.004;
  const rhythm=dt<lo?.45:dt<=hi?1:Math.max(.35,1-(dt-hi)*1.6);
- const boost=.40*rhythm*(0.9+runner.attrs.speed*.012);
+ // Drive phase: strong early strides out of the blocks, fading as speed
+ // builds. Without this the player needs ~3s to reach pace while rivals
+ // (drawn from their finish time) appear to jet away instantly.
+ const drive=runner.speed<3?1.85:runner.speed<6?1.42:runner.speed<8?1.16:1;
+ const boost=.40*rhythm*drive*(0.9+runner.attrs.speed*.012);
  runner.speed+=boost;
  return{boost,alternating:true,rhythm};
 }
@@ -93,10 +97,24 @@ export function stepRunner(runner,dt,event){
  if(event&&runner.pos>=event.distance){runner.pos=event.distance;runner.finished=true}
  return runner;
 }
+// Rival race position at time t: human reaction delay plus a real
+// acceleration curve (velocity ramps up, integral normalised so the rival
+// crosses exactly at their finish value). Drawing rivals linearly from the
+// gun put them at full pace instantly — they jetted off unfairly.
+export function rivalReaction(rival){return .28-.14*(rival?.skill??.85)}
+export function rivalPositionAt(eventId,finishValue,t,rival){
+ const ev=eventById(eventId),reaction=rivalReaction(rival);
+ if(t<=reaction)return 0;
+ const u=clamp((t-reaction)/Math.max(.01,finishValue-reaction),0,1);
+ const tau=ev.id==='400m'?.05:ev.id==='hurdles'?.12:.10;
+ const F=x=>x-tau*(1-Math.exp(-x/tau));
+ return ev.distance*F(u)/F(1);
+}
 // Simulate a tapping policy: sideFn(tapIndex)->'L'|'R', interval seconds.
-export function simulateRun(eventId,sideFn,interval=.1,attrs,actionAt=null){
+// opts.reaction = seconds from gun to first tap (default 0 for legacy sims).
+export function simulateRun(eventId,sideFn,interval=.1,attrs,actionAt=null,opts={}){
  const ev=eventById(eventId),r=createRunner(attrs);
- let t=0,nextTap=0,hurdleIdx=0,stumbles=0;
+ let t=0,nextTap=opts.reaction||0,hurdleIdx=0,stumbles=0;
  while(!r.finished&&t<180){
   if(t>=nextTap){tap(r,sideFn(r.taps),t);nextTap=t+interval}
   if(ev.hurdles&&hurdleIdx<ev.hurdles.length){

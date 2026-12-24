@@ -349,8 +349,10 @@ function draw(){
  if(G)G.rivalResults.forEach((x,i)=>{
   let pos=0;
   if(ev.type==='race'){
-   if(G.phase==='photo')pos=Math.max(0,ev.distance-(x.value-G.photoValue)*9.2);
-   else if(G.goAt)pos=ev.distance*Math.min(1,Math.pow(t/x.value,.94));
+   // Reaction + acceleration curve, same start physics as the player —
+   // rivals no longer jet off at full pace from the gun.
+   if(G.phase==='photo')pos=M.rivalPositionAt(ev.id,x.value,G.photoValue,x.rival);
+   else if(G.goAt)pos=M.rivalPositionAt(ev.id,x.value,t,x.rival);
   }else pos=startPhase?0:Math.min(30,t*7+i);
   if(ev.type!=='race'&&!startPhase)return; // field events: player only in frame
   drawRunner(X(pos),laneY(i<3?i:i+1),.94,x.rival.color,pos*2.5,{pose,skin:SKIN[i%SKIN.length],hair:HAIR[i%HAIR.length],bib:String(i+1)});
