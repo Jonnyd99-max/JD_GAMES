@@ -1,0 +1,212 @@
+// JD Golf — original 1v1 tour golf. Pure deterministic model: the guide
+// preview and the played shot share simulateShot(), so what you see is what
+// flies (timing error is the only thing added on release).
+export const SAVE_KEY = 'jd-golf-v1';
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, Number.isFinite(v) ? v : a));
+export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
+
+export const CLUB_TYPES = [
+  { id:'driver', name:'Driver', icon:'🏌️', carry:245, loft:.82, guide:.55 },
+  { id:'wood', name:'Wood', icon:'🌲', carry:205, loft:.9, guide:.62 },
+  { id:'iron', name:'Iron', icon:'⛳', carry:160, loft:1, guide:.72 },
+  { id:'wedge', name:'Wedge', icon:'🎯', carry:105, loft:1.18, guide:.85 },
+  { id:'putter', name:'Putter', icon:'🕳️', carry:32, loft:0, guide:.95 },
+];
+export const CLUB_TIERS = [
+  { name:'Clubhouse', cost:0, power:0, accuracy:0, guide:0, spin:0 },
+  { name:'Maple Tour', cost:100, power:4, accuracy:4, guide:6, spin:3 },
+  { name:'Carbon Pro', cost:300, power:8, accuracy:8, guide:12, spin:7 },
+  { name:'Emerald Elite', cost:750, power:13, accuracy:13, guide:19, spin:12 },
+  { name:'Champion Gold', cost:1600, power:19, accuracy:19, guide:27, spin:18 },
+];
+export const EQUIPMENT = [
+  { slot:'glove', icon:'🧤', name:'Glove', attr:'accuracy', tiers:[['Cotton Glove',0,0],['Leather Grip',100,4],['Tour Cabretta',300,8],['Champion Grip',750,13]] },
+  { slot:'shoes', icon:'👟', name:'Shoes', attr:'power', tiers:[['Trainers',0,0],['Spiked Shoes',100,4],['Carbon Spikes',300,8],['Champion Spikes',750,13]] },
+  { slot:'hat', icon:'🧢', name:'Hat', attr:'wind', tiers:[['Cap',0,0],['Visor Pro',90,5],['Aero Cap',280,10],['Champion Cap',700,16]] },
+  { slot:'shirt', icon:'👕', name:'Shirt', attr:'spin', tiers:[['Polo',0,0],['Flex Polo',90,4],['Tour Stretch',280,8],['Champion Polo',700,13]] },
+  { slot:'bag', icon:'🎒', name:'Bag', attr:'guide', tiers:[['Carry Bag',0,0],['Tour Bag',110,5],['Rangefinder Bag',320,10],['Champion Bag',800,16]] },
+  { slot:'balls', icon:'⚪', name:'Balls', attr:'putting', tiers:[['Range Balls',0,0],['Soft Feel',100,5],['Tour Spin Balls',300,10],['Champion Balls',750,16]] },
+];
+export const TOURS = [
+  { id:'lakes', name:'Lakes Tour', icon:'🏞️', entry:0, prize:120, trophies:10, unlock:0, skill:.48, wind:6 },
+  { id:'links', name:'Links Tour', icon:'🌊', entry:100, prize:320, trophies:18, unlock:30, skill:.62, wind:10 },
+  { id:'desert', name:'Desert Tour', icon:'🏜️', entry:300, prize:900, trophies:30, unlock:90, skill:.76, wind:8 },
+  { id:'champions', name:'Champions Tour', icon:'🏆', entry:800, prize:2400, trophies:50, unlock:200, skill:.9, wind:13 },
+];
+export const RIVALS = ['Mia Fairway','Leo Links','Ada Approach','Sam Sandtrap','Nora Nine','Felix Fade','Ivy Iron','Max Mulligan'];
+// Hole geometry in yards: tee (0,0), pin (length, bend). Fairway follows a
+// gentle curve; hazards are ellipses {x,y,rx,ry,type}.
+export const HOLES = [
+  { name:'Hawkshead 1', par:4, length:342, bend:18, hazards:[{x:205,y:-24,rx:34,ry:15,type:'bunker'},{x:300,y:34,rx:30,ry:16,type:'water'}] },
+  { name:'Lakeside Bend', par:4, length:388, bend:-42, hazards:[{x:180,y:28,rx:42,ry:18,type:'trees'},{x:330,y:-58,rx:28,ry:15,type:'bunker'}] },
+  { name:'Short Shore', par:3, length:168, bend:8, hazards:[{x:112,y:-18,rx:38,ry:20,type:'water'},{x:154,y:24,rx:20,ry:11,type:'bunker'}] },
+  { name:'Desert Carry', par:5, length:512, bend:34, hazards:[{x:245,y:-34,rx:48,ry:20,type:'bunker'},{x:405,y:48,rx:42,ry:18,type:'trees'}] },
+  { name:'Links Gale', par:4, length:421, bend:-26, hazards:[{x:225,y:30,rx:44,ry:17,type:'rough'},{x:375,y:-42,rx:26,ry:14,type:'bunker'}] },
+  { name:'Champion Finish', par:5, length:548, bend:-52, hazards:[{x:260,y:36,rx:46,ry:20,type:'water'},{x:455,y:-70,rx:34,ry:16,type:'bunker'}] },
+];
+export const pinOf = h => ({ x:h.length, y:h.bend });
+export const fairwayY = (h,x) => h.bend * clamp(x/h.length,0,1) ** 1.4;
+export function surfaceAt(hole,p) {
+  const pin=pinOf(hole), d=Math.hypot(p.x-pin.x,p.y-pin.y);
+  if (d<=14) return 'green';
+  for (const z of hole.hazards) if (((p.x-z.x)/z.rx)**2+((p.y-z.y)/z.ry)**2<=1) return z.type;
+  if (p.x<-8||p.x>hole.length+35||Math.abs(p.y-fairwayY(hole,p.x))>62) return 'rough';
+  return Math.abs(p.y-fairwayY(hole,p.x))<=24 ? 'fairway' : 'rough';
+}
+export function defaultSave() {
+  return { coins:500, trophies:0, tourWins:{}, clubs:Object.fromEntries(CLUB_TYPES.map(c=>[c.id,0])),
+    equippedClubs:Object.fromEntries(CLUB_TYPES.map(c=>[c.id,0])),
+    equipment:Object.fromEntries(EQUIPMENT.map(e=>[e.slot,0])),
+    stats:{matches:0,wins:0,losses:0,birdies:0,eagles:0,holeInOnes:0,closest:0,best:null} };
+}
+const int=(v,a,b)=>Math.floor(clamp(Number(v)||0,a,b));
+export function normaliseSave(raw) {
+  const s=defaultSave(), r=raw&&typeof raw==='object'?raw:{};
+  s.coins=int(r.coins??500,0,999999); s.trophies=int(r.trophies,0,99999);
+  for (const t of TOURS) s.tourWins[t.id]=int(r.tourWins?.[t.id],0,9999);
+  for (const c of CLUB_TYPES) { s.clubs[c.id]=int(r.clubs?.[c.id],0,CLUB_TIERS.length-1); s.equippedClubs[c.id]=Math.min(s.clubs[c.id],int(r.equippedClubs?.[c.id],0,CLUB_TIERS.length-1)); }
+  for (const e of EQUIPMENT) s.equipment[e.slot]=int(r.equipment?.[e.slot],0,e.tiers.length-1);
+  for (const k of ['matches','wins','losses','birdies','eagles','holeInOnes','closest']) s.stats[k]=int(r.stats?.[k],0,999999);
+  s.stats.best=Number.isFinite(r.stats?.best)?clamp(r.stats.best,0,999):null;
+  if (s.stats.wins>s.stats.matches) s.stats.matches=s.stats.wins;
+  return s;
+}
+// Player attributes 0..~60 from equipment (+ equipped club contributes in-shot).
+export function attributes(save) {
+  const a={power:10,accuracy:10,spin:10,putting:10,wind:10,guide:10};
+  for (const e of EQUIPMENT) a[e.attr]+=e.tiers[save.equipment[e.slot]||0][2];
+  return a;
+}
+export function clubStats(save,typeId) {
+  const base=CLUB_TYPES.find(c=>c.id===typeId)||CLUB_TYPES[2];
+  const tier=CLUB_TIERS[save.equippedClubs[typeId]||0], a=attributes(save);
+  return { ...base, tier:tier.name,
+    carry:base.carry*(1+(tier.power+a.power-10)/220),
+    accuracy:clamp(.35+(tier.accuracy+a.accuracy)/130,0,1),
+    guide:clamp(base.guide+(tier.guide+a.guide-10)/160,0,1),
+    spin:clamp(.3+(tier.spin+a.spin)/110,0,1) };
+}
+export function recommendClub(save,dist,onGreen=false) {
+  if (onGreen||dist<=30) return 'putter';
+  let best='wedge',bd=1e9;
+  for (const c of CLUB_TYPES.slice(0,4)) { const d=Math.abs(clubStats(save,c.id).carry*.92-dist); if(d<bd){bd=d;best=c.id;} }
+  return best;
+}
+// timing: -1..1 needle error (0 perfect). power 0..1.15 (>1 overpower).
+export function timingGrade(timing,power) {
+  const a=Math.abs(timing);
+  if (power>1.02&&a>.28) return 'OVERPOWER SPRAY';
+  return a<=.08?'PERFECT':a<=.22?'GREAT':a<=.45?'GOOD':'OFFLINE';
+}
+export function simulateShot({hole,from,aim=0,power=.85,timing=0,club='iron',save=defaultSave(),wind={x:0,y:0},spin={x:0,y:0},slope=0}) {
+  const cs=clubStats(save,club), a=attributes(save), pin=pinOf(hole);
+  const toPin=Math.atan2(pin.y-from.y,pin.x-from.x), dir=toPin+aim;
+  const perfect=Math.abs(timing)<=.08;
+  const spray=(timing*(1.15-cs.accuracy*.75))*(power>1?1+(power-1)*4:1);
+  const angle=dir+spray*.16;
+  const surface=surfaceAt(hole,from);
+  const lie=surface==='bunker'?.72:surface==='rough'?.84:surface==='trees'?.62:1;
+  let carry=cs.carry*clamp(power,0,1.15)*lie;
+  if (club==='putter') carry=cs.carry*clamp(power,0,1.15)*(1+(a.putting-10)/180);
+  // Wind: head/tail changes carry, crosswind drifts; hat attribute resists.
+  const windResist=1-(a.wind-10)/90;
+  const along=(wind.x*Math.cos(angle)+wind.y*Math.sin(angle))*windResist;
+  const across=(-wind.x*Math.sin(angle)+wind.y*Math.cos(angle))*windResist;
+  carry*=1+along/260;
+  const spinPower=cs.spin;
+  const sideDrift=spin.x*18*spinPower+across*carry/95;
+  const land={x:from.x+Math.cos(angle)*carry-Math.sin(angle)*sideDrift,
+              y:from.y+Math.sin(angle)*carry+Math.cos(angle)*sideDrift};
+  const landSurface=surfaceAt(hole,land);
+  let roll=club==='putter'?carry*.18:carry*(landSurface==='fairway'?.16:landSurface==='green'?.1:landSurface==='rough'?.05:0);
+  roll*=1-spin.y*.55*spinPower; // backspin (spin.y>0) checks, topspin runs
+  if (club==='putter') roll+=slope*4*(1-(a.putting-10)/160);
+  const end={x:land.x+Math.cos(angle)*roll,y:land.y+Math.sin(angle)*roll};
+  let penalty=0, final=end, note='';
+  const endSurface=surfaceAt(hole,end);
+  if (landSurface==='water'||endSurface==='water') { penalty=1; final={...from}; note='Water — penalty stroke, replay from same spot'; }
+  else if (endSurface==='trees') note='In the trees — tricky lie';
+  else if (endSurface==='bunker') note='In the bunker';
+  const distToPin=Math.hypot(final.x-pin.x,final.y-pin.y);
+  const holed=distToPin<=(club==='putter'?1.1:2.2)&&Math.abs(power- (club==='putter'?Math.hypot(pin.x-from.x,pin.y-from.y)/cs.carry:power))<.35;
+  if (holed) { final={...pin}; note='Holed!'; }
+  // Guide path: sampled flight arc for UI (height in yards, exaggerated).
+  const path=[]; for(let i=0;i<=20;i++){const t=i/20;path.push({x:from.x+(land.x-from.x)*t,y:from.y+(land.y-from.y)*t,h:Math.sin(t*Math.PI)*carry*.16*cs.loft});}
+  return {from:{...from},land,end:final,carry,roll,distToPin:holed?0:distToPin,holed,penalty,note,
+    grade:timingGrade(timing,power),surface,landSurface,endSurface:path.length?surfaceAt(hole,final):endSurface,path,guide:cs.guide};
+}
+export function aiShot({hole,from,skill=.5,wind,rng=Math.random,save}) {
+  const pin=pinOf(hole), dist=Math.hypot(pin.x-from.x,pin.y-from.y);
+  const fakeSave=save||defaultSave();
+  const club=recommendClub(fakeSave,dist,surfaceAt(hole,from)==='green');
+  const cs=clubStats(fakeSave,club);
+  const err=1-skill;
+  const aim=(rng()*2-1)*.055*err*2;
+  const power=clamp(dist/(cs.carry*1.08)+(rng()*2-1)*.13*err,.12,1.08);
+  const timing=(rng()*2-1)*.75*err;
+  const spin={x:(rng()*2-1)*.4,y:dist<130?.45:0};
+  return {club,aim,power,timing,spin,result:simulateShot({hole,from,aim,power,timing,club,save:fakeSave,wind,spin})};
+}
+// Play a full 1v1 hole headlessly. playerPolicy(state)->shot params.
+export function playHole({hole,tour,seed=1,playerPolicy,save=defaultSave()}) {
+  const rng=mulberry(seed);
+  const windAngle=rng()*Math.PI*2, windSpeed=tour.wind*(0.4+rng()*0.9);
+  const wind={x:Math.cos(windAngle)*windSpeed,y:Math.sin(windAngle)*windSpeed};
+  const sides={you:{pos:{x:0,y:0},strokes:0,holed:false},rival:{pos:{x:0,y:0},strokes:0,holed:false}};
+  const pin=pinOf(hole); let guard=0;
+  while ((!sides.you.holed||!sides.rival.holed)&&guard++<40) {
+    // Furthest from pin plays next (both tee off: you first).
+    const dy=Math.hypot(sides.you.pos.x-pin.x,sides.you.pos.y-pin.y);
+    const dr=Math.hypot(sides.rival.pos.x-pin.x,sides.rival.pos.y-pin.y);
+    const turn=!sides.you.holed&&(sides.rival.holed||dy>=dr||sides.you.strokes===0&&sides.rival.strokes===0)?'you':'rival';
+    const s=sides[turn]; if(s.holed) continue;
+    if (s.strokes>=8) { s.holed=true; s.pos={...pin}; continue; }
+    let shot;
+    if (turn==='you') { const p=playerPolicy({hole,from:{...s.pos},wind,strokes:s.strokes,save}); shot=simulateShot({hole,from:s.pos,wind,save,...p}); }
+    else shot=aiShot({hole,from:s.pos,skill:tour.skill,wind,rng}).result;
+    s.strokes+=1+shot.penalty; s.pos=shot.end; s.holed=shot.holed;
+  }
+  let winner=sides.you.strokes<sides.rival.strokes?'you':sides.rival.strokes<sides.you.strokes?'rival':'tie';
+  let shootout=null;
+  if (winner==='tie') {
+    const tee={x:hole.length*.55,y:fairwayY(hole,hole.length*.55)};
+    const p=playerPolicy({hole,from:{...tee},wind,strokes:0,save,shootout:true});
+    const ys=simulateShot({hole,from:tee,wind,save,...p});
+    const rs=aiShot({hole,from:tee,skill:tour.skill,wind,rng}).result;
+    shootout={you:ys.distToPin,rival:rs.distToPin};
+    winner=ys.distToPin<=rs.distToPin?'you':'rival';
+  }
+  return {winner,you:sides.you,rival:sides.rival,wind,shootout};
+}
+export function settleMatch(save,tour,result,hole) {
+  const s=normaliseSave(save);
+  if (s.coins<tour.entry) return {ok:false,reason:'Not enough coins for entry',save:s};
+  s.coins-=tour.entry; s.stats.matches++;
+  let coins=0,trophies=0;
+  if (result.winner==='you') { coins=tour.prize; trophies=tour.trophies; s.stats.wins++; s.tourWins[tour.id]++; }
+  else { coins=Math.round(tour.entry*.25)+10; trophies=-Math.min(5,Math.round(tour.trophies/3)); s.stats.losses++; }
+  if (result.you.strokes===hole.par-1) { s.stats.birdies++; coins+=25; }
+  if (result.you.strokes<=hole.par-2&&result.you.strokes>1) { s.stats.eagles++; coins+=75; }
+  if (result.you.strokes===1) { s.stats.holeInOnes++; coins+=250; }
+  if (result.shootout) s.stats.closest++;
+  s.coins+=coins; s.trophies=Math.max(0,s.trophies+trophies);
+  if (s.stats.best===null||result.you.strokes<s.stats.best) s.stats.best=result.you.strokes;
+  return {ok:true,save:s,coins,trophies,net:coins-tour.entry};
+}
+export function buyClub(save,typeId,tier) {
+  const s=normaliseSave(save); if(!CLUB_TYPES.some(c=>c.id===typeId)||tier<1||tier>=CLUB_TIERS.length) return {ok:false,reason:'Unknown club',save:s};
+  if (s.clubs[typeId]>=tier) { s.equippedClubs[typeId]=tier; return {ok:true,save:s,equipped:true}; }
+  if (tier!==s.clubs[typeId]+1) return {ok:false,reason:'Buy tiers in order',save:s};
+  const cost=CLUB_TIERS[tier].cost; if(s.coins<cost) return {ok:false,reason:'Not enough coins',save:s};
+  s.coins-=cost; s.clubs[typeId]=tier; s.equippedClubs[typeId]=tier; return {ok:true,save:s,cost};
+}
+export function buyEquipment(save,slot,tier) {
+  const s=normaliseSave(save), e=EQUIPMENT.find(x=>x.slot===slot);
+  if(!e||tier<1||tier>=e.tiers.length) return {ok:false,reason:'Unknown equipment',save:s};
+  if (s.equipment[slot]>=tier) return {ok:true,save:s,owned:true};
+  if (tier!==s.equipment[slot]+1) return {ok:false,reason:'Buy tiers in order',save:s};
+  const cost=e.tiers[tier][1]; if(s.coins<cost) return {ok:false,reason:'Not enough coins',save:s};
+  s.coins-=cost; s.equipment[slot]=tier; return {ok:true,save:s,cost};
+}
+export const shopTotal=()=>CLUB_TYPES.length*CLUB_TIERS.slice(1).reduce((t,c)=>t+c.cost,0)
+  +EQUIPMENT.reduce((t,e)=>t+e.tiers.slice(1).reduce((a,x)=>a+x[1],0),0);

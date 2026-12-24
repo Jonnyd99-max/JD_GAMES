@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as M from '../public/golf-model.mjs';
+
+const skilled = save => ({hole,from}) => {
+  const pin=M.pinOf(hole),d=Math.hypot(pin.x-from.x,pin.y-from.y);
+  const club=M.recommendClub(save,d,M.surfaceAt(hole,from)==='green');
+  const cs=M.clubStats(save,club);
+  return {club,aim:0,power:M.clamp(d/(cs.carry*1.12),.1,1.05),timing:.15,spin:{x:0,y:d<130?.5:0}};
+};
+
+test('guide preview is the perfect-timing shot; timing bends it', () => {
+  const hole=M.HOLES[0],save=M.defaultSave();
+  const perfect=M.simulateShot({hole,from:{x:0,y:0},power:.9,timing:0,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  const again=M.simulateShot({hole,from:{x:0,y:0},power:.9,timing:0,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  assert.deepEqual(perfect.end,again.end);
+  assert.equal(perfect.grade,'PERFECT');
+  const spray=M.simulateShot({hole,from:{x:0,y:0},power:1.15,timing:.9,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  assert.equal(spray.grade,'OVERPOWER SPRAY');
+  assert.ok(Math.abs(spray.end.y-perfect.end.y)>25,'offline timing must miss fairway centre');
+});
+
+test('wind, spin, hazards and putting physics', () => {
+  const hole=M.HOLES[2],save=M.defaultSave();
+  const calm=M.simulateShot({hole,from:{x:0,y:0},power:.8,timing:0,club:'iron',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  const tail=M.simulateShot({hole,from:{x:0,y:0},power:.8,timing:0,club:'iron',save,wind:{x:12,y:0},spin:{x:0,y:0}});
+  const cross=M.simulateShot({hole,from:{x:0,y:0},power:.8,timing:0,club:'iron',save,wind:{x:0,y:12},spin:{x:0,y:0}});
+  assert.ok(tail.carry>calm.carry); assert.ok(cross.end.y>calm.end.y+3);
+  const back=M.simulateShot({hole:M.HOLES[0],from:{x:220,y:12},power:.8,timing:0,club:'wedge',save,wind:{x:0,y:0},spin:{x:0,y:1}});
+  const top=M.simulateShot({hole:M.HOLES[0],from:{x:220,y:12},power:.8,timing:0,club:'wedge',save,wind:{x:0,y:0},spin:{x:0,y:-1}});
+  assert.ok(top.roll>back.roll);
+  const water=M.simulateShot({hole,from:{x:60,y:-8},power:.35,timing:0,club:'iron',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  assert.equal(water.penalty,1); assert.deepEqual(water.end,{x:60,y:-8});
+  const pin=M.pinOf(hole);
+  const putt=M.simulateShot({hole,from:{x:pin.x-8,y:pin.y},power:.28,timing:0,club:'putter',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+  assert.ok(putt.distToPin<3);
+});
+
+test('1v1 hole, tie shootout, settlement exactly once in model', () => {
+  const save=M.defaultSave();
+  let ties=0;
+  for(let i=0;i<120;i++){
+    const r=M.playHole({hole:M.HOLES[i%6],tour:M.TOURS[0],seed:i*13+3,playerPolicy:skilled(save),save});
+    assert.ok(['you','rival'].includes(r.winner));
+    assert.ok(r.you.strokes>=1&&r.rival.strokes>=1);
+    if(r.shootout){ties++;assert.equal(r.you.strokes,r.rival.strokes)}
+  }
+  assert.ok(ties>0,'shootout path exercised');
+  const r=M.settleMatch(save,M.TOURS[0],{winner:'you',you:{strokes:3},rival:{strokes:4}},M.HOLES[0]);
+  assert.ok(r.ok); assert.equal(r.save.coins,500+120+25); assert.equal(r.save.trophies,10);
+  const broke=M.settleMatch({...save,coins:50},M.TOURS[1],{winner:'you',you:{strokes:4},rival:{strokes:5}},M.HOLES[0]);
+  assert.equal(broke.ok,false);
+  // Intentional-loss farming on paid tours loses money.
+  const loss=M.settleMatch({...save,coins:1000},M.TOURS[2],{winner:'rival',you:{strokes:6},rival:{strokes:4}},M.HOLES[0]);
+  assert.ok(loss.net<0);
+});
+
+test('club shop and equipment attributes improve the player', () => {
+  let save={...M.defaultSave(),coins:5000};
+  const before=M.clubStats(save,'driver'), attrsBefore=M.attributes(save);
+  let r=M.buyClub(save,'driver',1); assert.ok(r.ok); save=r.save;
+  assert.ok(M.clubStats(save,'driver').carry>before.carry);
+  assert.equal(M.buyClub(save,'driver',3).ok,false,'tiers in order');
+  r=M.buyEquipment(save,'shoes',1); assert.ok(r.ok); save=r.save;
+  r=M.buyEquipment(save,'glove',1); save=r.save;
+  r=M.buyEquipment(save,'hat',1); save=r.save;
+  const a=M.attributes(save);
+  assert.ok(a.power>attrsBefore.power&&a.accuracy>attrsBefore.accuracy&&a.wind>attrsBefore.wind);
+  assert.equal(M.buyEquipment({...save,coins:0},'bag',1).ok,false);
+  // Corrupt save normalises, equipped cannot exceed owned.
+  const junk=M.normaliseSave({coins:-5,clubs:{driver:99},equippedClubs:{driver:99},equipment:{glove:99},stats:{wins:9,matches:2}});
+  assert.equal(junk.coins,0); assert.ok(junk.equippedClubs.driver<=junk.clubs.driver);
+  assert.equal(junk.stats.matches,9);
+  assert.ok(M.shopTotal()>10000&&M.shopTotal()<30000,'full shop is a long-term goal, not a paywall');
+});
+
+test('spam exploit sim: max-power offline driver cannot win tours', () => {
+  const save=M.defaultSave();
+  const spam=()=>({club:'driver',aim:0,power:1.15,timing:.9,spin:{x:0,y:0}});
+  for(const tour of M.TOURS){
+    let wins=0,skilledWins=0;
+    for(let i=0;i<160;i++){
+      const hole=M.HOLES[i%6];
+      if(M.playHole({hole,tour,seed:i*7+1,playerPolicy:spam,save}).winner==='you')wins++;
+      if(M.playHole({hole,tour,seed:i*7+1,playerPolicy:skilled(save),save}).winner==='you')skilledWins++;
+    }
+    assert.ok(wins/160<.08,`${tour.id} spam win rate ${wins/160}`);
+    assert.ok(skilledWins>wins*4,`${tour.id} skill beats spam`);
+  }
+});
+
+test('UI wiring: slot, loader, shared mute, pull-back + needle', () => {
+  const read=f=>readFileSync(new URL(`../public/${f}`,import.meta.url),'utf8');
+  assert.match(read('index.html'),/golf-slot/);
+  assert.match(read('physics-v2.js'),/golf\.js/);
+  const ui=read('golf.js');
+  for(const s of ['jd-sound-muted','jd:sound-muted','STOP IN RING','CLUB SHOP','EQUIPMENT','Closest-to-pin','pointerdown','visibilitychange'])
+    assert.ok(ui.includes(s),s);
+});
