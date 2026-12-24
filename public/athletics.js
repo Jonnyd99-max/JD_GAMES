@@ -37,21 +37,35 @@ function renderMenu(){
  <span><small>MEDALS</small><b>🥇${save.medals.gold} 🥈${save.medals.silver} 🥉${save.medals.bronze}</b></span>
  <span><small>TOURNAMENT TITLES</small><b>🏆 ${save.stats.titles}</b></span>
  <button class="at-btn at-mute" data-at="sound"></button>`;
- const a=M.attributes(save);
+ const a=M.attributes(save),fx=M.kitEffects(a),proj=M.kitProjection(a);
+ const attrInfo={
+  speed:`Top speed ${fx.topSpeed.toFixed(2)} m/s · stronger drive out of the blocks`,
+  stamina:`Drain ×${fx.staminaDrain.toFixed(2)} · recovery ${fx.staminaRecovery.toFixed(1)}/s in the 400m`,
+  power:`Release window ${fx.angleWindowWidth.toFixed(0)}° wide · jump ×${fx.jumpFactor.toFixed(2)} · javelin ×${fx.javelinFactor.toFixed(2)}`,
+  focus:`Hurdle window ${fx.hurdleWindow.toFixed(1)}m · rhythm to ${fx.rhythmWindowMs}ms · start boost ${fx.firstTapBoost.toFixed(2)}`};
  $('.at-menu-content').innerHTML=`
  <h2>🏟️ Tournament — all 5 events, points per place</h2>
  <button class="at-btn primary" data-at="tournament" style="font-size:19px;padding:15px 22px">START TOURNAMENT →</button>
  <h2>Single events</h2><div class="at-grid">${M.EVENTS.map(e=>`
   <button class="at-card" data-event="${e.id}"><div class="at-icon">${e.icon}</div><h3>${e.name}</h3><p>${e.desc}</p>
   <p class="at-pb">PB ${M.formatResult(e.id,save.pb[e.id])}</p></button>`).join('')}</div>
- <h2>Your attributes</h2><div class="at-attrs">${Object.entries(a).map(([k,v])=>`<div class="at-attr"><small>${k.toUpperCase()}</small><br><b>${v}</b><i><em style="width:${v*4.5}%"></em></i></div>`).join('')}</div>
- <h2>Kit shop</h2><div class="at-grid">${M.KIT.map(k=>{const tier=save.kit[k.slot],next=k.tiers[tier+1];
-  return `<div class="at-card"><div class="at-icon">${k.icon}</div><h3>${k.name}</h3>
-  <p>${k.tiers[tier][0]} · +${k.tiers[tier][2]} ${k.attr}</p>
-  ${next?`<button class="at-btn ${save.coins>=next[1]?'primary':''}" data-kit="${k.slot}" ${save.coins>=next[1]?'':'disabled'}>Buy ${next[0]} · ◉${next[1]} (+${next[2]} ${k.attr})</button>`:'<p class="at-pb">MAXED ✓</p>'}</div>`}).join('')}</div>
- <p class="at-note">Coins come from placings. Progress saves in this browser.</p>`;
+ <h2>Your attributes <small class="at-note">(10 = club kit · 20 = gold kit)</small></h2>
+ <div class="at-attrs">${Object.entries(a).map(([k,v])=>`<div class="at-attr"><small>${k.toUpperCase()}</small><br><b>${v}<span class="at-attr-max"> / ${M.ATTR_MAX}</span></b>
+  <i role="img" aria-label="${k} ${v} of ${M.ATTR_MAX}"><em style="width:${v/M.ATTR_MAX*100}%"></em></i><p>${attrInfo[k]}</p></div>`).join('')}</div>
+ <div class="at-projection"><b>With your current kit</b> <span class="at-note">(same taps/angle every time — kit is the only difference)</span>
+  <div><span>100m <b>${proj.sprint100.toFixed(2)}s</b></span><span>Hurdles <b>${proj.hurdles.toFixed(2)}s</b></span><span>400m <b>${proj.run400.toFixed(2)}s</b></span><span>Long jump <b>${proj.longJump.toFixed(2)}m</b></span><span>Javelin <b>${proj.javelin.toFixed(1)}m</b></span></div></div>
+ <h2>Kit shop — every tier changes the numbers below</h2><div class="at-grid">${M.KIT.map(k=>{const tier=save.kit[k.slot],next=k.tiers[tier+1],pv=M.kitPreview(save,k.slot);
+  const pips=k.tiers.map((_,i)=>i<=tier?'●':'○').join(' ');
+  return `<div class="at-card at-kit-card"><div class="at-icon">${k.icon}</div><h3>${k.name} <span class="at-pips" aria-label="tier ${tier+1} of ${k.tiers.length}">${pips}</span></h3>
+  <p><b>${k.tiers[tier][0]}</b> · ${k.attr} ${a[k.attr]} / ${M.ATTR_MAX}</p>
+  <i class="at-kit-bar" role="img" aria-label="${k.attr} ${a[k.attr]} of ${M.ATTR_MAX}${pv?`, next tier ${pv.attrTo}`:''}"><em style="width:${a[k.attr]/M.ATTR_MAX*100}%"></em>${pv?`<u style="left:${a[k.attr]/M.ATTR_MAX*100}%;width:${pv.attrDelta/M.ATTR_MAX*100}%"></u>`:''}</i>
+  ${pv?`<p class="at-kit-next">Next: <b>${pv.name}</b> · ${k.attr} ${pv.attrFrom} → ${pv.attrTo} (+${pv.attrDelta})</p>
+  ${pv.lines.map(l=>`<p class="at-kit-line">▸ ${l}</p>`).join('')}
+  <button class="at-btn ${save.coins>=pv.cost?'primary':''}" data-kit="${k.slot}" ${save.coins>=pv.cost?'':'disabled'}>Buy ${pv.name} · ◉${pv.cost}</button>`
+  :'<p class="at-pb">MAXED ✓ — gold kit, full effect</p>'}</div>`}).join('')}</div>
+ <p class="at-note">Coins come from placings. Projections use identical 110ms alternating taps (100m/hurdles/400m) and a 43° release, so you can see exactly what each tier buys. Progress saves in this browser.</p>`;
  panel.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>startEvent(b.dataset.event,null));
- panel.querySelectorAll('[data-kit]').forEach(b=>b.onclick=()=>{const r=M.buyKit(save,b.dataset.kit,save.kit[b.dataset.kit]+1);if(r.ok){save=r.save;persist();tone(880,.15)}renderMenu()});
+ panel.querySelectorAll('[data-kit]').forEach(b=>b.onclick=()=>{const r=M.buyKit(save,b.dataset.kit,save.kit[b.dataset.kit]+1);if(r.ok){save=r.save;persist();tone(880,.15);tone(1174,.2,'sine',.2,.09)}renderMenu()});
  const t=panel.querySelector('[data-at="tournament"]');if(t)t.onclick=()=>startEvent(M.EVENTS[0].id,{index:0,points:{YOU:0},coins:0});
  soundLabels();
 }
@@ -135,11 +149,11 @@ function loop(){
  if(G.phase==='photo'){draw();raf=requestAnimationFrame(loop);return}
  if(G.phase==='running'||G.phase==='angle'){
   M.stepRunner(r,dt,ev.type==='race'?ev:{...ev,distance:1e9});
-  if(G.phase==='angle'){G.angle=Math.min(68,(now-G.angleStart)/1000*52);$('.at-angle').textContent=G.angle.toFixed(0)+'°';
+  if(G.phase==='angle'){G.angle=Math.min(68,(now-G.angleStart)/1000*M.kitEffects(G.attrs).angleSweep);$('.at-angle').textContent=G.angle.toFixed(0)+'°';
    if(r.pos>(ev.type==='jump'?38:35)+2.5){finishEvent(null,'FOUL — ran through!');return}}
   if(ev.hurdles&&G.hurdleIdx<ev.hurdles.length&&r.pos>=ev.hurdles[G.hurdleIdx]){
    const h=ev.hurdles[G.hurdleIdx];
-   if(G.airborneUntil>=h){r.speed*=.93}else{G.fallen.add(h);r.speed*=.45;tone(140,.3,'sawtooth',.25);status('Clipped the hurdle!')}
+   const hfx=M.kitEffects(G.attrs);if(G.airborneUntil>=h){r.speed*=hfx.hurdleCleanFactor}else{G.fallen.add(h);r.speed*=hfx.hurdleClipFactor;tone(140,.3,'sawtooth',.25);status('Clipped the hurdle!')}
    G.hurdleIdx++;
   }
   if(ev.type==='race'&&r.finished){finishEvent(r.time);return}
@@ -255,7 +269,8 @@ function drawRunner(x,y,scale,kit,phase,opts={}){
  // head + hair + headband
  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(shX+5,shY-8,7.5,0,7);ctx.fill();
  ctx.fillStyle=hair;ctx.beginPath();ctx.arc(shX+4,shY-11,7.5,Math.PI*.9,Math.PI*2.02);ctx.fill();
- ctx.fillStyle=kit;ctx.fillRect(shX-2,shY-13,14,3.4);
+ ctx.fillStyle=opts.headband||kit;ctx.fillRect(shX-2,shY-13,14,3.4); // headband tier colour
+ if(opts.glove){ctx.fillStyle=opts.glove;ctx.beginPath();ctx.arc(shX-sw*17,-24,4,0,7);ctx.fill();ctx.beginPath();ctx.arc(shX+sw*16,-25,3.4,0,7);ctx.fill()} // grip gloves
  // race bib
  if(opts.bib){ctx.fillStyle='#fff';ctx.fillRect(shX-6,shY+7,13,10);
   ctx.fillStyle='#111827';ctx.font='900 9px Arial';ctx.textAlign='center';ctx.fillText(opts.bib,shX+.5,shY+15);ctx.textAlign='left'}
@@ -375,11 +390,13 @@ function draw(){
   const vestTier=save.kit.vest,spikeTier=save.kit.spikes;
   const kit=['#ff5317','#f97316','#dc2626','#f59e0b'][vestTier];
   const shoe=['#f8fafc','#38bdf8','#a78bfa','#ffd700'][spikeTier];
+  const glove=save.kit.gloves?['','#38bdf8','#a78bfa','#ffd700'][save.kit.gloves]:null;
+  const headband=['#f8fafc','#38bdf8','#a78bfa','#ffd700'][save.kit.headband];
   if(G.phase==='flight'&&G.flight){
    const f=G.flight,prog=f.t;
    if(ev.type==='jump'){px=X(f.from+(38-f.from+f.dist)*prog);py-=Math.sin(prog*Math.PI)*95}
    else{
-    drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:'run',skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe});
+    drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:'run',skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe,glove,headband});
     const jx=X(35+f.dist*prog),jy=py-34-Math.sin(prog*Math.PI)*155;
     ctx.strokeStyle='rgba(255,209,102,.65)';ctx.setLineDash([5,6]);ctx.beginPath();
     ctx.moveTo(X(35),py-34);ctx.quadraticCurveTo(X(35+f.dist/2),py-190,jx,jy);ctx.stroke();ctx.setLineDash([]);
@@ -388,12 +405,13 @@ function draw(){
    }
   }
   const pPose=startPhase?(G.phase==='resetting'?'run':G.phase):(G.airborneUntil>r.pos||G.phase==='flight'?'air':'run');
-  drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:pPose,skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe});
+  drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:pPose,skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe,glove,headband});
   if(G.phase==='angle'){
    // Ideal release window shown as a green wedge — release inside it.
    ctx.fillStyle='rgba(74,222,128,.28)';ctx.beginPath();ctx.moveTo(px,py-32);
-   ctx.arc(px,py-32,150,-M.ANGLE_WINDOW.hi*Math.PI/180,-M.ANGLE_WINDOW.lo*Math.PI/180);ctx.closePath();ctx.fill();
-   ctx.fillStyle='#4ade80';ctx.font='900 15px Arial';ctx.fillText('RELEASE '+M.ANGLE_WINDOW.lo+'–'+M.ANGLE_WINDOW.hi+'°',px+62,py-118);
+   const win=M.angleWindow(G.attrs); // gloves widen the green window on screen
+   ctx.arc(px,py-32,150,-win.hi*Math.PI/180,-win.lo*Math.PI/180);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#4ade80';ctx.font='900 15px Arial';ctx.fillText('RELEASE '+win.lo.toFixed(0)+'–'+win.hi.toFixed(0)+'°',px+62,py-118);
    ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.setLineDash([6,5]);
    ctx.beginPath();ctx.moveTo(px,py-32);const a=G.angle*Math.PI/180;
    ctx.lineTo(px+Math.cos(a)*135,py-32-Math.sin(a)*135);ctx.stroke();ctx.setLineDash([])}

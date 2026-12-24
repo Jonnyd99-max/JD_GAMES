@@ -21,6 +21,11 @@ export function rivalAirborne(pos,hurdles=[]){
  return hurdles.some(h=>pos>=h-2.4&&pos<=h+1.7);
 }
 export const ANGLE_WINDOW={lo:38,hi:48,ideal:43};
+// Gloves widen the release window either side of the ideal angle.
+export function angleWindow(attrs={power:10}){
+ const bonus=Math.max(0,(attrs.power??10)-10);
+ return{lo:ANGLE_WINDOW.lo-bonus*.45,hi:ANGLE_WINDOW.hi+bonus*.45,ideal:ANGLE_WINDOW.ideal};
+}
 
 // Rival target performances (best rival ~ strong club level).
 export const RIVALS=[
@@ -29,7 +34,7 @@ export const RIVALS=[
  {name:'Vera',color:'#a78bfa',skill:.84},{name:'Mo',color:'#f87171',skill:.81},
  {name:'Sana',color:'#facc15',skill:.78},
 ];
-const BASE={'100m':10.15,'longjump':8.15,'javelin':82,'hurdles':12.1,'400m':41.5};
+const BASE={'100m':10.15,'longjump':8.45,'javelin':82,'hurdles':11.0,'400m':40.2}; // best rival just ahead of club kit; kit tiers close the gap
 export function rivalResult(eventId,rival,rng=Math.random){
  const base=BASE[eventId],ev=eventById(eventId);
  const jitter=1+(rng()-.5)*.035;
@@ -64,6 +69,64 @@ export function buyKit(save,slot,tier){
  const next=structuredClone(save);next.coins-=cost;next.kit[slot]=tier;return{ok:true,save:next};
 }
 
+// Every kit effect in one place, quantified. Attributes run 10 (club kit)
+// to 20 (gold kit); each tier must be felt, not just listed. The shop,
+// HUD and sims all read these numbers so the promise matches the physics.
+export const ATTR_BASE=10,ATTR_MAX=20;
+export function kitEffects(attrs={speed:10,stamina:10,power:10,focus:10}){
+ const sp=attrs.speed??10,st=attrs.stamina??10,pw=attrs.power??10,fo=attrs.focus??10;
+ const win=angleWindow(attrs);
+ return{
+  topSpeed:9.90+sp*.060,                 // 10.50 -> 11.10 m/s
+  tapBoost:.86+sp*.014,                  // stride boost x1.00 -> x1.14
+  firstTapBoost:.78+sp*.022+fo*.012,     // out of blocks 1.12 -> 1.46 (spikes+headband)
+  driveBoost:1+Math.max(0,sp-10)*.014,   // early drive x1.00 -> x1.14
+  staminaDrain:1.52-st*.052,             // drain x1.00 -> x0.48
+  staminaRecovery:.6+st*.20,             // 2.6 -> 4.6 /s easing off
+  staminaFloorBonus:Math.max(0,st-10)*.025, // tired legs cap +.25 m/s at gold
+  jumpFactor:.91+pw*.009,                // 1.00 -> 1.09
+  javelinFactor:.90+pw*.010,             // 1.00 -> 1.10
+  angleWindow:win,angleWindowWidth:win.hi-win.lo, // 10deg -> 19deg
+  angleSweep:54-Math.max(0,pw-10)*1.1,  // sweep 54 -> 43 deg/s (more control)
+  hurdleWindow:2.1+fo*.11,               // press window 3.2m -> 4.3m
+  rhythmWindowMs:Math.round((.20+fo*.006)*1000), // alternating window to 260 -> 320ms
+  hurdleCleanFactor:.90+fo*.004,         // speed kept clean .94 -> .98
+  hurdleClipFactor:.36+fo*.012,          // speed kept clipping .48 -> .60
+ };
+}
+// Canonical projections: same inputs every time, so base vs current vs
+// next tier compare honestly. 100m/400m use 110ms alternating taps.
+export function kitProjection(attrs){
+ const alt=i=>i%2?'R':'L',fx=kitEffects(attrs);
+ return{
+  sprint100:simulateRun('100m',alt,.11,attrs,null,{reaction:.18}).time,
+  hurdles:simulateRun('hurdles',alt,.11,attrs,()=>true,{reaction:.18}).time,
+  run400:simulateRun('400m',alt,.11,attrs).time,
+  longJump:jumpDistance(10,43,attrs),
+  javelin:javelinDistance(9.5,43,attrs),
+  effects:fx,
+ };
+}
+// Before/after lines for the next tier of a slot, for the shop card.
+export function kitPreview(save,slot){
+ const k=KIT.find(x=>x.slot===slot);if(!k)return null;
+ const tier=save.kit[slot],next=k.tiers[tier+1];if(!next)return null;
+ const cur=attributes(save),after={...cur};after[k.attr]=ATTR_BASE+next[2];
+ const a=kitProjection(cur),b=kitProjection(after),f=(x,d=2)=>x.toFixed(d);
+ const lines={
+  spikes:[`Top speed ${f(a.effects.topSpeed)} → ${f(b.effects.topSpeed)} m/s`,
+          `100m projection ${f(a.sprint100)}s → ${f(b.sprint100)}s`],
+  vest:[`Stamina drain ×${f(a.effects.staminaDrain)} → ×${f(b.effects.staminaDrain)} · recovery ${f(a.effects.staminaRecovery,1)} → ${f(b.effects.staminaRecovery,1)}/s`,
+        `400m projection ${f(a.run400)}s → ${f(b.run400)}s`],
+  gloves:[`Release window ${f(a.effects.angleWindowWidth,0)}° → ${f(b.effects.angleWindowWidth,0)}° wide · sweep slows ${f(a.effects.angleSweep,0)} → ${f(b.effects.angleSweep,0)}°/s`,
+          `Long jump ${f(a.longJump)}m → ${f(b.longJump)}m · Javelin ${f(a.javelin,1)}m → ${f(b.javelin,1)}m`],
+  headband:[`Hurdle press window ${f(a.effects.hurdleWindow,1)}m → ${f(b.effects.hurdleWindow,1)}m · rhythm window ${a.effects.rhythmWindowMs} → ${b.effects.rhythmWindowMs}ms`,
+            `Clean hurdle keeps ${Math.round(a.effects.hurdleCleanFactor*100)}% → ${Math.round(b.effects.hurdleCleanFactor*100)}% speed · start boost ${f(a.effects.firstTapBoost)} → ${f(b.effects.firstTapBoost)}`],
+ }[slot];
+ return{slot,tier,nextTier:tier+1,name:next[0],cost:next[1],attr:k.attr,
+  attrFrom:cur[k.attr],attrTo:after[k.attr],attrDelta:after[k.attr]-cur[k.attr],lines,before:a,after:b};
+}
+
 // --- Running ---------------------------------------------------------------
 // Alternating taps build speed; repeating the same side is near-useless and
 // breaks rhythm, so one-button mashing cannot win.
@@ -75,33 +138,35 @@ export function tap(runner,side,now){
  const alternating=runner.lastSide&&runner.lastSide!==side;
  const first=!runner.lastSide;
  runner.lastSide=side;runner.lastTap=now;
- if(first){runner.speed+=1.05;return{boost:1.05,alternating:false}}
+ const fx=kitEffects(runner.attrs);
+ if(first){runner.speed+=fx.firstTapBoost;return{boost:fx.firstTapBoost,alternating:false}}
  if(!alternating){runner.same++;const boost=.07;runner.speed=Math.min(runner.speed+boost,5);return{boost,alternating:false,same:true}}
  runner.alternations++;
  // Rhythm window: alternating every 70–220ms is ideal; focus widens it.
- const lo=.07,hi=.22+runner.attrs.focus*.004;
+ const lo=.07,hi=fx.rhythmWindowMs/1000;
  // Sub-70ms alternation is scaled down hard: inhuman/scripted tap rates
  // gain no more than fast human tapping.
  const rhythm=dt<lo?.45*(dt/lo):dt<=hi?1:Math.max(.35,1-(dt-hi)*1.6);
  // Drive phase: strong early strides out of the blocks, fading as speed
  // builds. Without this the player needs ~3s to reach pace while rivals
  // (drawn from their finish time) appear to jet away instantly.
- const drive=runner.speed<3?1.85:runner.speed<6?1.42:runner.speed<8?1.16:1;
- const boost=.40*rhythm*drive*(0.9+runner.attrs.speed*.012);
+ const drive=(runner.speed<3?1.85:runner.speed<6?1.42:runner.speed<8?1.16:1)*fx.driveBoost;
+ const boost=.40*rhythm*drive*fx.tapBoost;
  runner.speed+=boost;
  return{boost,alternating:true,rhythm};
 }
 export function stepRunner(runner,dt,event){
  if(runner.finished)return runner;
  runner.time+=dt;
- const maxSpeed=(10.05+runner.attrs.speed*.045)*(event?.stamina?1.58:1);
+ const fx=kitEffects(runner.attrs);
+ const maxSpeed=fx.topSpeed*(event?.stamina?1.58:1);
  // Stamina: 400m drains hard above cruising speed, recovers slightly below.
  if(event?.stamina){
-  const over=Math.max(0,runner.speed-9.0);const drain=(over*.55+over*over*.75)*(1.15-runner.attrs.stamina*.012);
-  const recover=runner.speed<8.2?2.2:0; // easing off genuinely recovers legs
+  const over=Math.max(0,runner.speed-9.0);const drain=(over*.55+over*over*.75)*fx.staminaDrain;
+  const recover=runner.speed<8.2?fx.staminaRecovery:0; // easing off genuinely recovers legs; vest speeds it up
   runner.stamina=clamp(runner.stamina+(recover-drain)*dt,0,100);
  }
- const staminaCap=event?.stamina?(runner.stamina<22?8.0+runner.stamina*.08:9.5+runner.stamina*.07):99;
+ const staminaCap=event?.stamina?((runner.stamina<22?8.0+runner.stamina*.08:9.5+runner.stamina*.07)+fx.staminaFloorBonus):99;
  const cap=Math.min(maxSpeed,staminaCap);
  runner.speed=Math.min(runner.speed,cap+.35);
  runner.speed=Math.max(0,runner.speed-(runner.speed>cap?5:.38)*dt);
@@ -131,7 +196,7 @@ export function simulateRun(eventId,sideFn,interval=.1,attrs,actionAt=null,opts=
   if(t>=nextTap){tap(r,sideFn(r.taps),t);nextTap=t+interval}
   if(ev.hurdles&&hurdleIdx<ev.hurdles.length){
    const h=ev.hurdles[hurdleIdx];
-   if(r.pos>=h){if(actionAt&&actionAt(h,h-1.5)){r.speed*=.93}else{stumbles++;r.speed*=.45}hurdleIdx++}
+   if(r.pos>=h){const fx=kitEffects(r.attrs);if(actionAt&&actionAt(h,h-1.5)){r.speed*=fx.hurdleCleanFactor}else{stumbles++;r.speed*=fx.hurdleClipFactor}hurdleIdx++}
   }
   stepRunner(r,.01,ev);t+=.01;
  }
@@ -141,15 +206,15 @@ export function simulateRun(eventId,sideFn,interval=.1,attrs,actionAt=null,opts=
 export function jumpDistance(speed,angle,attrs={power:10}){
  const eff=Math.sin(2*angle*Math.PI/180); // peaks at 45, real optimum lower
  const angleFactor=.55+.45*eff;
- return Math.max(0,(speed*speed*.082)*(angleFactor)*(0.92+attrs.power*.008));
+ return Math.max(0,(speed*speed*.082)*(angleFactor)*kitEffects(attrs).jumpFactor);
 }
 export function javelinDistance(speed,angle,attrs={power:10}){
  const eff=Math.sin(2*angle*Math.PI/180);
- return Math.max(0,(speed*4.6+34)*(.45+.55*eff)*(0.9+attrs.power*.01));
+ return Math.max(0,(speed*4.6+34)*(.45+.55*eff)*kitEffects(attrs).javelinFactor);
 }
 // Hurdle clearance: jump pressed within window before hurdle.
 export function hurdleClear(pos,hurdle,attrs={focus:10}){
- const gap=hurdle-pos,window=2.6+attrs.focus*.06;
+ const gap=hurdle-pos,window=kitEffects(attrs).hurdleWindow;
  return gap>0.4&&gap<=window;
 }
 // Placement among player + rivals. Returns sorted rows, player place, points.
