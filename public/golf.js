@@ -1,6 +1,7 @@
 const asset=n=>{const u=new URL(n,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
 const M=await import(asset('golf-model.mjs'));
 const {itemArt,tourArt}=await import(asset('golf-shop-art.mjs'));
+const {default:golfCover}=await import(asset('golf-cover.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('golf.css');document.head.appendChild(css);
 let save=M.normaliseSave(),muted=false,audioCtx=null,master=null,menuView='clubhouse',selectedItem=null;
 try{muted=localStorage.getItem('jd-sound-muted')==='true'}catch{}
@@ -40,7 +41,7 @@ function ensure3d(){
  }).catch(()=>{renderer3dState='failed'});
 }
 const card=document.createElement('button');card.className='card play gf-card';card.id='golf-card';
-card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">⛳</div><small>10 / TOUR GOLF</small><h2>JD GOLF</h2><p>TOURNAMENTS • CLUB & EQUIPMENT SHOP</p><strong>PLAY NOW →</strong>`;
+card.innerHTML=`<div class="gf-card-art"><img src="${golfCover}" alt="3D golf course from behind the ball, guide arc to the green" loading="lazy" decoding="async"></div><small>10 / 3D TOUR GOLF</small><h2>JD GOLF</h2><p>TOURNAMENTS • CLUB & EQUIPMENT SHOP</p><strong>PLAY NOW →</strong>`;
 const slot=document.getElementById('golf-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
 
 let G=null,anim=null,drag=null,needle=null,timer=null,viewBall=null,matchSeq=0,ballTrail=[];
