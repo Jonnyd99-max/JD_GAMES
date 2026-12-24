@@ -248,3 +248,27 @@ test('clubhouse routes each destination into its own catalogue and illustrated t
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  for(const part of ['data-menu="tours"','data-menu="clubs"','data-menu="equipment"','data-shopitem','club-detail','equipment-detail','M.buyClub','M.buyEquipment'])assert.ok(ui.includes(part),part);
 });
+
+test('3D course renderer: lazy Three.js, overlay pull-back, 2D fallback',()=>{
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/golf.css',import.meta.url),'utf8');
+ const renderer=readFileSync(new URL('../public/golf-renderer.mjs',import.meta.url),'utf8');
+ // Lazy-load only when a tour hole starts; menu/shop carry no WebGL weight.
+ assert.ok(ui.includes("import(asset('golf-renderer.mjs'))"));
+ assert.ok(ui.includes("if(id==='play')ensure3d()"));
+ assert.ok(ui.includes('gf-gl')&&ui.includes('gf-2d')&&ui.includes('gl-on'));
+ assert.ok(css.includes('.gf-stage.gl-on .gf-2d{background:transparent}'));
+ // Pull-back interaction unchanged on the overlay canvas.
+ for(const s of ['PULL BACK ON THE BALL','pullToShot','BALL_SCREEN','drawOverlay3d'])assert.ok(ui.includes(s),s);
+ // WebGL failure/context loss returns to the original 2D draw.
+ assert.ok(ui.includes("renderer3dState='failed'"));
+ assert.ok(renderer.includes('webglcontextlost'));
+ // Reuses the local bowling vendor bundle; no remote assets.
+ assert.ok(renderer.includes("from './bowling-vendor/three.module.min.js'"));
+ assert.ok(!/https?:\/\//.test(renderer),'no remote assets');
+ // Course features Jonny asked for: fairway/green/hazards/trees/water/flag,
+ // guide + landing ring, chase camera, mobile pixel-ratio cap, shadows.
+ for(const s of ['ribbon','flatEllipse','waterRings','InstancedMesh','flag','guide','landRing',
+   'ballTrail','ACESFilmicToneMapping','PCFSoftShadowMap','Math.min(window.devicePixelRatio||1,1.5)'])
+  assert.ok(renderer.includes(s),s);
+});
