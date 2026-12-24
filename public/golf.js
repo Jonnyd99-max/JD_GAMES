@@ -196,14 +196,18 @@ function draw(ballOverride=null,path=null){
  ctx.textAlign='left';
 }
 function animateShot(result,who,done){
- G.busy=true;renderPlay();const start=performance.now(),dur=1500;
- const step=t=>{const k=Math.min(1,(t-start)/dur);
+ G.busy=true;const start=performance.now(),dur=1500;let finished=false;
+ const finish=()=>{if(finished)return;finished=true;viewBall=null;G.busy=false;done()};
+ // Watchdog: even if a draw throws or rAF stalls on the handset, the shot
+ // always completes and the turn advances instead of sticking on SWING.
+ const watchdog=setTimeout(finish,dur+900);
+ const step=t=>{if(finished)return;const k=Math.min(1,(t-start)/dur);
   let pos;
   if(k<.78){const idx=Math.min(result.path.length-1,Math.floor(k/.78*(result.path.length-1)));pos={...result.path[idx]}}
   else{const rk=(k-.78)/.22;pos={x:result.land.x+(result.end.x-result.land.x)*rk,y:result.land.y+(result.end.y-result.land.y)*rk,h:0}}
-  viewBall=pos;draw(null,result.path);
-  if(k<1)anim=requestAnimationFrame(step);else{viewBall=null;G.busy=false;done()}};
- anim=requestAnimationFrame(step);
+  viewBall=pos;try{draw(null,result.path)}catch{}
+  if(k<1)anim=requestAnimationFrame(step);else{clearTimeout(watchdog);finish()}};
+ anim=requestAnimationFrame(step);try{renderPlay()}catch{}
 }
 function afterShot(){
  const pin=M.pinOf(G.hole);
@@ -246,12 +250,12 @@ function settle(winner,shootout=null){
 }
 function startNeedle(){
  if(!G||G.busy||needle||G.you.holed&&!G.shootout)return;
- needle={t0:performance.now()};const el=$('.gf-needle');el.hidden=false;
+ needle={t0:performance.now(),pos:0};const el=$('.gf-needle');el.hidden=false;
  const step=t=>{if(!needle)return;const k=((t-needle.t0)/1150)%2,pos=k<1?k:2-k;needle.pos=pos;el.style.left=(pos*100)+'%';anim=requestAnimationFrame(step)};
  anim=requestAnimationFrame(step);renderPlay();status('Stop the needle in the white ring!');
 }
 function stopNeedle(){
- if(!needle)return;const timing=(needle.pos-.5)*2;needle=null;$('.gf-needle').hidden=true;
+ if(!needle)return;const timing=((Number.isFinite(needle.pos)?needle.pos:.5)-.5)*2;needle=null;$('.gf-needle').hidden=true;
  const result=M.simulateShot({hole:G.hole,from:G.you.pos,aim:G.aim,power:G.power,timing,club:G.club,save,wind:G.wind,spin:G.spin});
  swingSnd(G.power);status(`${result.grade}!`);
  animateShot(result,'you',()=>{G.you.strokes+=1+result.penalty;G.you.pos=result.end;G.you.holed=result.holed;
