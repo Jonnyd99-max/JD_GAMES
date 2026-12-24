@@ -15,7 +15,7 @@
 .at-attr{background:#121820;border:1px solid #303945;border-radius:12px;padding:12px}
 .at-attr i{display:block;height:8px;background:#222;border-radius:4px;margin-top:8px;overflow:hidden}
 .at-attr em{display:block;height:100%;background:linear-gradient(90deg,#ff5317,#ffd166)}
-.at-stage{position:relative;border-radius:18px;overflow:hidden;border:1px solid #303945}
+.at-stage{position:relative;border-radius:18px;overflow:hidden;border:1px solid #3b4a5e;box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 0 1px rgba(255,209,102,.08),0 0 34px rgba(255,83,23,.14)}
 .at-stage canvas{display:block;width:100%;height:auto;touch-action:none;background:#0b1e3a}
 .at-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,8,14,.72);padding:16px}
 .at-overlay[hidden]{display:none}

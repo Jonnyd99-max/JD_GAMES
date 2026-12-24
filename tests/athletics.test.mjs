@@ -58,3 +58,23 @@ test('wiring: slot 11, loader, mute, controls, tournament',()=>{
  assert.match(ui,/pointerdown/);assert.match(ui,/ArrowLeft/);
  assert.match(read('home-model.mjs'),/athletics.*slot: 11/s);
 });
+
+test('proper countdown: randomised set hold, false-start rules, reaction grades',()=>{
+ const a=M.startSequence(()=>0),b=M.startSequence(()=>.999);
+ assert.equal(a.marksMs,1100);
+ assert.ok(a.setHoldMs>=900&&b.setHoldMs<=2000&&b.setHoldMs>a.setHoldMs+900);
+ assert.ok(M.isFalseStart('marks'));assert.ok(M.isFalseStart('set'));
+ assert.ok(M.isFalseStart('running',.099));assert.ok(!M.isFalseStart('running',.1));
+ assert.match(M.reactionGrade(.12),/Lightning/);
+ assert.match(M.reactionGrade(.16),/Sharp/);
+ assert.match(M.formatReaction(.214),/0\.214s/);
+ assert.ok(Math.abs(M.finishMargin(10.2,[10.31,10.05,10.6])-.11)<1e-9);
+ const ui=read('athletics.js');
+ for(const needle of [/ON YOUR MARKS/,/SET…/,/GO!/,/PHOTO FINISH/,/at-reaction/,/startSequence/,/isFalseStart/])
+  assert.match(ui,needle);
+});
+test('stadium graphics: crowd, floodlights, kits, shadows, photo camera',()=>{
+ const ui=read('athletics.js');
+ for(const needle of [/CROWD/,/floodlight/,/scoreboard/,/ground shadow/,/race bib/,/start blocks/,/photo-finish camera/,/lane numbers/])
+  assert.match(ui,needle);
+});
