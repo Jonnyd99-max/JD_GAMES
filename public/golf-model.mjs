@@ -224,7 +224,11 @@ export function cameraFor(from,target){
 export function projectPoint(cam,p,width=1100,height=640,h=0){
   const dx=p.x-cam.x,dy=p.y-cam.y;
   const depth=dx*cam.fx+dy*cam.fy, lateral=dx*cam.rx+dy*cam.ry;
-  if(depth<1)return null;
-  const focal=width*.72, scale=focal/(depth+18);
-  return {x:width/2+lateral*scale,y:height*.62-(h*scale)-(depth*.18),depth,lateral,scale};
+  if(!Number.isFinite(depth)||!Number.isFinite(lateral)||depth<1)return null;
+  // True perspective ground plane: horizon at 34% height, near ground fills
+  // the bottom of the frame (old linear y compressed the whole fairway into
+  // a thin band at the horizon and sent the chase-camera ball off-screen).
+  const horizon=height*.34, scale=(width*.64)/(depth+12);
+  const groundY=horizon+(height*.58*21)/(depth+12);
+  return {x:width/2+lateral*scale,y:groundY-(h||0)*scale*.55,depth,lateral,scale};
 }

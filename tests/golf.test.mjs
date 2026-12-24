@@ -112,3 +112,22 @@ test('first-person projection and pull-back-on-ball mapping',()=>{
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  for(const s of ['PULL BACK ON THE BALL','BALL_SCREEN','pullToShot','cameraFor','projectPoint','viewBall'])assert.ok(ui.includes(s),s);
 });
+
+test('regression: fairway fills frame and chase-camera ball stays on screen',()=>{
+ // Jonny's video: blank green rectangle, no ball/fairway/flag after swing.
+ for(const hole of M.HOLES){
+  const pin=M.pinOf(hole),cam=M.cameraFor({x:0,y:0},pin);
+  const near=M.projectPoint(cam,{x:0,y:0}),mid=M.projectPoint(cam,{x:hole.length/2,y:M.fairwayY(hole,hole.length/2)}),gp=M.projectPoint(cam,pin);
+  assert.ok(near.y>520,`near ground low in frame ${hole.name} ${near.y}`);
+  assert.ok(mid.y>230&&mid.y<420,`mid fairway visible ${hole.name} ${mid.y}`);
+  assert.ok(gp.x>250&&gp.x<850&&gp.y>200&&gp.y<340,`flag on screen ${hole.name} ${gp.x},${gp.y}`);
+  const edge=M.projectPoint(cam,{x:60,y:M.fairwayY(hole,60)+24});
+  assert.ok(Math.abs(edge.x-550)>120,'fairway has visible width');
+ }
+ const hole=M.HOLES.find(h=>h.length===168);
+ const r=M.simulateShot({hole,from:{x:0,y:0},aim:0,power:.74,timing:0,club:'wood',save:M.defaultSave(),wind:{x:0,y:0},spin:{x:0,y:0}});
+ for(const pt of r.path){const cam=M.cameraFor(pt,M.pinOf(hole));const p=M.projectPoint(cam,pt,1100,640,pt.h);
+  assert.ok(p&&p.y>40&&p.y<640,`flight ball on screen y=${p&&p.y}`)}
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ for(const s of ['watchdog','finished','clearTimeout(watchdog)'])assert.ok(ui.includes(s),s);
+});
