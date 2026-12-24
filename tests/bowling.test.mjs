@@ -35,7 +35,7 @@ test('rigid-body roll physically strikes, preserves remaining rack, and wide ang
  const second=M.simulateRoll({x:-.3,angle:0,power:.9,spin:0},a.standing);
  assert.equal(second.knocked+second.standing.length,a.standing.length);
  for(const p of second.standing)assert.ok(a.standing.some(q=>q.id===p.id));
- const strike=M.simulateRoll({x:.05,angle:0,power:.94,spin:.25});assert.equal(strike.knocked,10);assert.equal(strike.standing.length,0);
+ const strike=M.simulateRoll({x:0,angle:0,power:.9,spin:.5});assert.equal(strike.knocked,10);assert.equal(strike.standing.length,0);
  const gutter=M.simulateRoll({x:0,angle:.095,power:.9,spin:0});assert.equal(gutter.gutter,true);assert.equal(gutter.knocked,0);
  const sim=new M.RollSimulation({x:.1,power:.9});for(let i=0;i<50;i++)sim.step();const poses=sim.snapshot();assert.ok(poses.ball.z<0);assert.ok(poses.pins.every(p=>p.q.every(Number.isFinite)));
 });
@@ -44,6 +44,18 @@ test('default line is sensible and the pocket plateau carries reliably',()=>{
  // so a good pocket hit no longer dies at 2-7 pins like v1's default.
  for(const power of [.82,.9,.98])assert.ok(M.simulateRoll({x:0,angle:0,power,spin:.5}).knocked>=9,'power '+power);
  assert.deepEqual(M.DEFAULT_PREFS,{aim:0,spin:50,power:90});
+});
+test('head pin hops instead of jumping on a head-on hit, pocket still carries',()=>{
+ // Jonny: "When I hit the front pin head on it jumps up". Before the fix
+ // the head pin centre reached 0.25m head-on at full power and 1.01m on
+ // the old strike line; it starts at 0.135m, so allow only a small hop.
+ for(const power of [.6,.73,.82,.9,.98,1]){
+  const sim=new M.RollSimulation({x:0,angle:0,power,spin:0});let maxY=0,maxVy=0;
+  while(!sim.done){sim.step();const head=sim.pins.find(p=>p.id===0);maxY=Math.max(maxY,head.body.position.y);maxVy=Math.max(maxVy,head.body.velocity.y)}
+  assert.ok(maxY<.17,'power '+power+' head pin centre maxY '+maxY);
+  assert.ok(maxVy<=M.PIN_MAX_RISE_VELOCITY+1e-9,'power '+power+' head pin maxVy '+maxVy);
+ }
+ for(const power of [.82,.9,.98])assert.ok(M.simulateRoll({x:0,angle:0,power,spin:.5}).knocked>=9,'pocket power '+power);
 });
 test('guide runs the full lane and shows the hook into the pocket',()=>{
  const pts=M.guidePath({x:0,angle:0,power:.9,spin:.5});
@@ -55,7 +67,7 @@ test('guide runs the full lane and shows the hook into the pocket',()=>{
 test('release timing breaks the deterministic 300 exploit',()=>{
  assert.equal(M.timingNeedle(450),0);assert.equal(M.timingNeedle(0),-1);assert.equal(M.timingNeedle(900),1);
  assert.equal(M.releaseLabel(0),'PERFECT RELEASE');assert.equal(M.releaseLabel(1),'WAYWARD RELEASE');
- const perfect=M.applyReleaseTiming({x:.05,angle:0,power:.94,spin:.25},0);
+ const perfect=M.applyReleaseTiming({x:0,angle:0,power:.9,spin:.5},0);
  assert.equal(M.simulateRoll(perfect).knocked,10);
  // Same sliders every ball (the old Aim 0 / Spin 100 / Power 98 exploit)
  // with human timing error: no longer a guaranteed strike each time.
