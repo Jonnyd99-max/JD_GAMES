@@ -136,3 +136,35 @@ export function formatResult(eventId,v){
  return eventId==='400m'?v.toFixed(2)+'s':eventId==='100m'||eventId==='hurdles'?v.toFixed(2)+'s':v.toFixed(2)+'m';
 }
 export function isPB(eventId,value,pb){if(value==null)return false;if(pb==null)return true;return eventById(eventId).lower?value<pb:value>pb}
+
+// --- Start sequence --------------------------------------------------------
+// Proper starter's orders. The Set hold is randomised so the gun cannot be
+// timed by counting; moving before GO — or reacting in under 0.100s, the
+// real athletics threshold — is a false start.
+export const START_PHASES=['marks','set','go'];
+export function startSequence(rng=Math.random){
+ return {marksMs:1100, setHoldMs:900+Math.floor(rng()*1100)}; // 0.9–2.0s hold
+}
+export const FALSE_START_REACTION=0.1;
+export function isFalseStart(phase,reactionSeconds=null){
+ if(phase==='marks'||phase==='set')return true;
+ return reactionSeconds!=null&&reactionSeconds<FALSE_START_REACTION;
+}
+export function reactionGrade(seconds){
+ if(seconds==null)return'—';
+ if(seconds<0.13)return'⚡ Lightning';
+ if(seconds<0.18)return'🔥 Sharp';
+ if(seconds<0.25)return'👍 Solid';
+ if(seconds<0.35)return'🐢 Sleepy';
+ return'💤 Still in bed';
+}
+export function formatReaction(seconds){
+ return seconds==null?'—':seconds.toFixed(3)+'s · '+reactionGrade(seconds);
+}
+// Photo-finish margin to the nearest rival (seconds for races).
+export function finishMargin(playerValue,rivalValues){
+ if(playerValue==null||!rivalValues?.length)return null;
+ let best=null;
+ for(const v of rivalValues){const d=Math.abs(v-playerValue);if(best==null||d<best)best=d}
+ return best;
+}
