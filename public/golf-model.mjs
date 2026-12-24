@@ -210,3 +210,21 @@ export function buyEquipment(save,slot,tier) {
 }
 export const shopTotal=()=>CLUB_TYPES.length*CLUB_TIERS.slice(1).reduce((t,c)=>t+c.cost,0)
   +EQUIPMENT.reduce((t,e)=>t+e.tiers.slice(1).reduce((a,x)=>a+x[1],0),0);
+
+// First-person camera + pull-back-on-ball mapping (pure, tested).
+export function pullToShot(dx,dy,basePower=.8,baseAim=0){
+  // Dragging the ball down builds power; pulling left slingshots aim right.
+  return {power:clamp(basePower+dy/230,.08,1.15),aim:clamp(baseAim-dx/850,-.35,.35)};
+}
+export function cameraFor(from,target){
+  const dx=target.x-from.x,dy=target.y-from.y,len=Math.hypot(dx,dy)||1;
+  const fx=dx/len,fy=dy/len;
+  return {x:from.x-fx*9,y:from.y-fy*9,fx,fy,rx:-fy,ry:fx,targetDist:len};
+}
+export function projectPoint(cam,p,width=1100,height=640,h=0){
+  const dx=p.x-cam.x,dy=p.y-cam.y;
+  const depth=dx*cam.fx+dy*cam.fy, lateral=dx*cam.rx+dy*cam.ry;
+  if(depth<1)return null;
+  const focal=width*.72, scale=focal/(depth+18);
+  return {x:width/2+lateral*scale,y:height*.62-(h*scale)-(depth*.18),depth,lateral,scale};
+}
