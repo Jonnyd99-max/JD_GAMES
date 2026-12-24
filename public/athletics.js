@@ -60,14 +60,20 @@ function startEvent(eventId,tournament){
  const ev=M.eventById(eventId),attrs=M.attributes(save);
  const rng=M.mulberry((Math.random()*1e9)|0);
  const seq=M.startSequence();
- G={attempt:++attemptSeq,ev,tournament,runner:M.createRunner(attrs),attrs,phase:'marks',falseStarts:0,settled:false,
+ const field=M.isFieldEvent(ev);
+ G={attempt:++attemptSeq,ev,tournament,runner:M.createRunner(attrs),attrs,phase:field?'running':'marks',falseStarts:0,settled:false,
    rivalResults:M.RIVALS.map(r=>({rival:r,value:M.rivalResult(ev.id,r,rng)})),
    hurdleIdx:0,airborneUntil:-1,fallen:new Set(),angle:0,angleStart:0,flight:null,result:null,goAt:0,
    reaction:null,phaseAt:performance.now(),seq,photoAt:0};
  $('.at-menu').hidden=true;$('.at-play').hidden=false;$('.at-overlay').hidden=true;
  $('.at-event-name').textContent=(tournament?`TOURNAMENT ${tournament.index+1}/5 · `:'')+ev.icon+' '+ev.name;
  $('.at-stamina-wrap').hidden=!ev.stamina;$('.at-angle-wrap').hidden=true;
- $('.at-reaction').textContent='—';$('.at-clock').textContent='0.00s';
+ $('.at-reaction').textContent=field?'— (field)':'—';$('.at-clock').textContent='0.00s';
+ if(field){ // self-started run-up: no countdown, gun, reaction or false start
+  G.goAt=performance.now();G.lastFrame=0;
+  status('Run when ready — alternate L / R, hold ACTION near the '+(ev.type==='jump'?'board':'line')+'!');
+  loop();return;
+ }
  status('On your marks…');tone(392,.28,'triangle',.28);loop();
  const attempt=G.attempt;
  later(()=>{if(!G||G.attempt!==attempt||G.phase!=='marks')return;G.phase='set';G.phaseAt=performance.now();status('Set…');tone(587,.28,'triangle',.28);
@@ -91,7 +97,7 @@ function press(side){
  if(G.phase==='marks'||G.phase==='set'){falseStart('Moved before the gun.');return}
  if(G.phase!=='running')return;
  const now=(performance.now()-G.goAt)/1000;
- if(G.reaction==null){
+ if(G.reaction==null&&M.needsStartSequence(G.ev)){
   if(M.isFalseStart('running',now)){falseStart('Reaction '+now.toFixed(3)+'s — under 0.100s.');return}
   G.reaction=now;$('.at-reaction').textContent=M.formatReaction(now);
   status('Reaction '+M.formatReaction(now)+' — alternate L / R!');
@@ -338,7 +344,9 @@ function draw(){
   ctx.fillStyle='#7c5a1e';ctx.font='800 14px Arial';ctx.fillText('SAND PIT',X(40),laneY(3)-24)}
  if(ev.type==='throw'){ctx.fillStyle='#fff';ctx.fillRect(X(35),trackY,6,H-trackY);
   for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#2f8f3a':'#277a31';ctx.fillRect(X(35.4)+i*90,trackY,90,H-trackY)}}
- if(ev.hurdles)for(const h of ev.hurdles){const fallen=G?.fallen.has(h),hy=laneY(3);
+ // Hurdles in EVERY lane — rivals race over their own hurdles too.
+ if(ev.hurdles)for(const h of ev.hurdles)for(let lane=0;lane<8;lane++){
+  const fallen=lane===3&&G?.fallen.has(h),hy=laneY(lane);
   ctx.save();if(fallen){ctx.translate(X(h),hy);ctx.rotate(1.25);ctx.translate(-X(h),-hy)}
   ctx.fillStyle='#f8fafc';ctx.fillRect(X(h)-3,hy-34,7,34);
   ctx.fillStyle='#111827';for(let i=0;i<3;i++)ctx.fillRect(X(h)-3,hy-34+i*12,7,6);
@@ -354,8 +362,11 @@ function draw(){
    if(G.phase==='photo')pos=M.rivalPositionAt(ev.id,x.value,G.photoValue,x.rival);
    else if(G.goAt)pos=M.rivalPositionAt(ev.id,x.value,t,x.rival);
   }else pos=startPhase?0:Math.min(30,t*7+i);
-  if(ev.type!=='race'&&!startPhase)return; // field events: player only in frame
-  drawRunner(X(pos),laneY(i<3?i:i+1),.94,x.rival.color,pos*2.5,{pose,skin:SKIN[i%SKIN.length],hair:HAIR[i%HAIR.length],bib:String(i+1)});
+  if(ev.type!=='race')return; // field events: player only in frame, rivals wait off-camera
+  const air=ev.hurdles&&M.rivalAirborne(pos,ev.hurdles);
+  const lift=air?Math.sin(Math.min(1,Math.max(0,(pos-(ev.hurdles.find(h=>pos<=h+1.7)-2.4))/4.1))*Math.PI)*34:0;
+  drawRunner(X(pos),laneY(i<3?i:i+1)-lift,.94,x.rival.color,pos*2.5,
+   {pose:air?'air':pose,skin:SKIN[i%SKIN.length],hair:HAIR[i%HAIR.length],bib:String(i+1)});
  });
  // player (kit reflects shop tiers)
  if(r){
@@ -378,7 +389,12 @@ function draw(){
   }
   const pPose=startPhase?(G.phase==='resetting'?'run':G.phase):(G.airborneUntil>r.pos||G.phase==='flight'?'air':'run');
   drawRunner(px,py,1.06,kit,r.pos*2.5,{pose:pPose,skin:SKIN[7],hair:HAIR[7],bib:'YOU',shoe});
-  if(G.phase==='angle'){ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.setLineDash([6,5]);
+  if(G.phase==='angle'){
+   // Ideal release window shown as a green wedge — release inside it.
+   ctx.fillStyle='rgba(74,222,128,.28)';ctx.beginPath();ctx.moveTo(px,py-32);
+   ctx.arc(px,py-32,150,-M.ANGLE_WINDOW.hi*Math.PI/180,-M.ANGLE_WINDOW.lo*Math.PI/180);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#4ade80';ctx.font='900 15px Arial';ctx.fillText('RELEASE '+M.ANGLE_WINDOW.lo+'–'+M.ANGLE_WINDOW.hi+'°',px+62,py-118);
+   ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.setLineDash([6,5]);
    ctx.beginPath();ctx.moveTo(px,py-32);const a=G.angle*Math.PI/180;
    ctx.lineTo(px+Math.cos(a)*135,py-32-Math.sin(a)*135);ctx.stroke();ctx.setLineDash([])}
  }
@@ -393,7 +409,7 @@ function draw(){
  if(G?.phase==='marks')big('ON YOUR MARKS','#fff','Wait for the gun…');
  else if(G?.phase==='set')big('SET…','#ffd166','Hold… hold…');
  else if(G?.phase==='resetting')big('FALSE START!','#ef4444','Back to the blocks');
- else if(G?.phase==='running'&&now-G.goAt<650)big('GO!','#4ade80',G.reaction!=null?'Reaction '+M.formatReaction(G.reaction):'');
+ else if(G?.phase==='running'&&M.needsStartSequence(ev)&&now-G.goAt<650)big('GO!','#4ade80',G.reaction!=null?'Reaction '+M.formatReaction(G.reaction):'');
  else if(G?.phase==='photo'){
   if(now-G.photoAt<160){ctx.fillStyle='rgba(255,255,240,.75)';ctx.fillRect(0,0,W,H)}
   big('📸 PHOTO FINISH','#ffd166',M.formatResult(ev.id,G.photoValue)+' · Reaction '+M.formatReaction(G.reaction));

@@ -140,3 +140,26 @@ test('fair start: rivals accelerate, good player start is competitive',()=>{
  assert.ok(M.simulateRun('100m',same,.07,undefined,null,{reaction:.18}).time>good.time*1.8);
  assert.match(read('athletics.js'),/rivalPositionAt/);
 });
+
+test('event inspection: field events self-start, rivals hurdle, fairness',()=>{
+ assert.ok(M.isFieldEvent(M.eventById('longjump')));assert.ok(M.isFieldEvent(M.eventById('javelin')));
+ assert.ok(!M.needsStartSequence(M.eventById('longjump')));
+ assert.ok(M.needsStartSequence(M.eventById('100m')));assert.ok(M.needsStartSequence(M.eventById('hurdles')));
+ const ui=read('athletics.js');
+ assert.match(ui,/self-started run-up: no countdown/);
+ assert.match(ui,/phase:field\?'running':'marks'/);
+ assert.match(ui,/Hurdles in EVERY lane/);
+ assert.match(ui,/rivalAirborne/);
+ assert.match(ui,/ANGLE_WINDOW/);
+ // Rival airborne over each hurdle, grounded between them.
+ const hs=M.eventById('hurdles').hurdles;
+ for(const h of hs){assert.ok(M.rivalAirborne(h-.5,hs));assert.ok(M.rivalAirborne(h+.8,hs))}
+ assert.ok(!M.rivalAirborne(20,hs));assert.ok(!M.rivalAirborne(5,hs));
+ // Inhuman tap rate gains no more than fast human alternation.
+ const human=M.simulateRun('100m',alt,.08),scripted=M.simulateRun('100m',alt,.02);
+ assert.ok(scripted.time>=human.time-.25,`${scripted.time} vs ${human.time}`);
+ // 400m easing off recovers stamina.
+ const r=M.createRunner();r.speed=7;r.stamina=40;
+ for(let i=0;i<200;i++)M.stepRunner(r,.01,M.eventById('400m'));
+ assert.ok(r.stamina>40,r.stamina);
+});
