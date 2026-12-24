@@ -78,3 +78,44 @@ test('stadium graphics: crowd, floodlights, kits, shadows, photo camera',()=>{
  for(const needle of [/CROWD/,/floodlight/,/scoreboard/,/ground shadow/,/race bib/,/start blocks/,/photo-finish camera/,/lane numbers/])
   assert.match(ui,needle);
 });
+
+test('priority fixes: DQ earns nothing, bonus needs valid completions',()=>{
+ // All-DQ tournament simulation: 5 events, null result each.
+ let coins=0,points=0,valid=0;
+ for(const ev of M.EVENTS){
+  const placed=M.placeResults(ev.id,null,()=>.5);
+  assert.equal(placed.dq,true);assert.equal(placed.coins,0);assert.equal(placed.points,0);
+  assert.equal(placed.rows.at(-1).name,'YOU');assert.equal(placed.rows.at(-1).dq,true);
+  // Rivals sorted normally ahead of the DQ row.
+  const vals=placed.rows.slice(0,-1).map(r=>r.value);
+  const sorted=[...vals].sort((a,b)=>ev.lower?a-b:b-a);
+  assert.deepEqual(vals,sorted);
+  coins+=placed.coins;points+=placed.points;
+ }
+ assert.equal(coins,0);assert.equal(points,0);
+ assert.equal(M.tournamentBonus(8,valid,5),0);
+ assert.equal(M.tournamentBonus(1,4,5),0); // one DQ/foul kills bonus+title
+ assert.equal(M.tournamentBonus(1,5,5),400);
+ assert.equal(M.tournamentBonus(8,5,5),50);
+ const ui=read('athletics.js');
+ assert.match(ui,/DQ \/ FOUL/);assert.match(ui,/no bonus — valid completion/);
+ assert.match(ui,/tournamentBonus/);
+});
+test('priority fixes: zero balance stays zero after exact-cost purchase',()=>{
+ let save=M.normaliseSave(null);assert.equal(save.coins,120); // absent -> default
+ save.coins=180;
+ const bought=M.buyKit(save,'spikes',1);assert.ok(bought.ok);assert.equal(bought.save.coins,0);
+ const reloaded=M.normaliseSave(JSON.parse(JSON.stringify(bought.save)));
+ assert.equal(reloaded.coins,0);assert.equal(reloaded.kit.spikes,1);
+ assert.equal(M.normaliseSave({coins:0}).coins,0);
+ assert.equal(M.normaliseSave({coins:'x'}).coins,120);
+ assert.equal(M.normaliseSave({}).coins,120);
+});
+test('priority fixes: false-start resetting phase ignores inputs, stale-safe',()=>{
+ assert.ok(!M.isFalseStart('resetting'));
+ const ui=read('athletics.js');
+ assert.match(ui,/phase='resetting'/);
+ assert.match(ui,/G\.phase==='resetting'\|\|G\.phase==='done'\)return; \/\/ inputs ignored while resetting/);
+ assert.match(ui,/G\.attempt!==attempt/); // countdown + restart callbacks attempt-guarded
+ assert.match(ui,/if\(!G\|\|G\.phase==='resetting'\|\|G\.phase==='done'\|\|G\.settled\)return;/);
+});
