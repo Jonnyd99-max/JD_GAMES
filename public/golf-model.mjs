@@ -135,6 +135,37 @@ export function simulateShot({hole,from,aim=0,power=.85,timing=0,club='iron',sav
   return {from:{...from},land,end:final,carry,roll,distToPin:holed?0:distToPin,holed,penalty,note,
     grade:timingGrade(timing,power),surface,landSurface,endSurface:path.length?surfaceAt(hole,final):endSurface,path,guide:cs.guide};
 }
+// Solve for power with the same landing, roll, lie, equipment, spin and wind
+// model as the real shot. Aim is still the player's job. Avoid water replays;
+// don't recommend overpower for a layup unless it can actually reach the pin.
+export const minShotPower=club=>club==='putter'?.01:.08;
+export const MAX_SHOT_POWER=1.15;
+export const POWER_ZONE=.015;
+export function idealPower(params) {
+  const min=minShotPower(params.club), max=MAX_SHOT_POWER;
+  let normal=null,extra=null;
+  const consider=power=>{
+    const shot=simulateShot({...params,power,timing:0});
+    if(shot.penalty)return;
+    const pin=pinOf(params.hole),angle=Math.atan2(pin.y-params.from.y,pin.x-params.from.x)+(params.aim||0);
+    const miss=Math.hypot(shot.land.x+Math.cos(angle)*shot.roll-pin.x,shot.land.y+Math.sin(angle)*shot.roll-pin.y);
+    const candidate={power,remaining:shot.distToPin,holed:shot.holed,miss};
+    const best=power<=1?normal:extra;
+    if(!best||candidate.miss<best.miss-1e-8||
+      (Math.abs(candidate.miss-best.miss)<1e-8&&power<best.power)){
+      if(power<=1)normal=candidate;else extra=candidate;
+    }
+  };
+  // Scan the whole range first because the surface-dependent roll and hazards
+  // make the distance function discontinuous. Refine each winning interval.
+  for(let n=Math.round(min*100);n<=Math.round(max*100);n++)consider(n/100);
+  for(const best of [normal,extra]){
+    if(!best)continue;
+    for(let n=-10;n<=10;n++)consider(clamp(best.power+n/1000,min,max));
+  }
+  const best=(extra&&extra.holed&&!normal?.holed)?extra:normal||extra;
+  return best?{...best,available:true}:{power:1,remaining:null,holed:false,available:false};
+}
 export function aiShot({hole,from,skill=.5,wind,rng=Math.random,save}) {
   const pin=pinOf(hole), dist=Math.hypot(pin.x-from.x,pin.y-from.y);
   const fakeSave=save||defaultSave();
@@ -240,9 +271,9 @@ export const shopTotal=()=>CLUB_TYPES.length*CLUB_TIERS.slice(1).reduce((t,c)=>t
   +EQUIPMENT.reduce((t,e)=>t+e.tiers.slice(1).reduce((a,x)=>a+x[1],0),0);
 
 // First-person camera + pull-back-on-ball mapping (pure, tested).
-export function pullToShot(dx,dy,basePower=.8,baseAim=0){
+export function pullToShot(dx,dy,basePower=.8,baseAim=0,club){
   // Dragging the ball down builds power; pulling left slingshots aim right.
-  return {power:clamp(basePower+dy/230,.08,1.15),aim:clamp(baseAim-dx/850,-.35,.35)};
+  return {power:clamp(basePower+dy/230,minShotPower(club),MAX_SHOT_POWER),aim:clamp(baseAim-dx/850,-.35,.35)};
 }
 export function cameraFor(from,target,back=9){
   const dx=target.x-from.x,dy=target.y-from.y,len=Math.hypot(dx,dy)||1;
