@@ -1,5 +1,6 @@
 const asset=n=>{const u=new URL(n,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
 const M=await import(asset('athletics-model.mjs'));
+const {default:athleticsCover}=await import(asset('athletics-cover.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('athletics.css');document.head.appendChild(css);
 let save=M.normaliseSave(),muted=false,audioCtx=null;
 try{muted=localStorage.getItem('jd-sound-muted')==='true'}catch{}
@@ -33,7 +34,7 @@ function ensure3d(){
  }).catch(()=>{renderer3dState='failed'});
 }
 const card=document.createElement('button');card.className='card play at-card-home';card.id='athletics-card';
-card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">🏃</div><small>11 / TRACK & FIELD</small><h2>JD ATHLETICS</h2><p>L/R MASH • 5 EVENTS • TOURNAMENT</p><strong>PLAY NOW →</strong>`;
+card.innerHTML=`<div class="at-card-art"><img src="${athleticsCover}" alt="3D athletics stadium, sprinters clearing hurdles under floodlights" loading="lazy" decoding="async"></div><small>11 / 3D TRACK & FIELD</small><h2>JD ATHLETICS</h2><p>L/R MASH • 5 EVENTS • TOURNAMENT</p><strong>PLAY NOW →</strong>`;
 const slot=document.getElementById('athletics-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
 card.onclick=()=>{document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');showMenu()};
 

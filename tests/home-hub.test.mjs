@@ -127,3 +127,14 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
     'hub-art-pub', 'hub-art-darts', 'hub-art-pool', 'hub-art-chess', 'hub-art-bowling'])
     assert.ok(css.includes(art), art);
 });
+
+test('golf/athletics cards use 3D cover images, not emoji scenes', () => {
+  assert.match(read('golf.js'), /golf-cover\.mjs/);
+  assert.match(read('athletics.js'), /athletics-cover\.mjs/);
+  assert.doesNotMatch(read('golf.js'), />⛳</);
+  assert.doesNotMatch(read('athletics.js'), />🏃</);
+  const home = read('home.js');
+  assert.match(home, /golf: 'hub-art-golf'/);
+  assert.match(home, /athletics: 'hub-art-athletics'/);
+  assert.match(read('home.css'), /hub-art-golf img[\s\S]*object-fit:cover/);
+});

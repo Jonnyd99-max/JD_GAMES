@@ -82,8 +82,10 @@
 #home .hub-art-darts{background:radial-gradient(circle at 50% 45%,#f4e7c8 0 17%,#b81f2d 18% 30%,#f4e7c8 31% 44%,#177a3d 45% 58%,#141414 59% 78%,#050505 79%)}
 #home .hub-art-pool{background:radial-gradient(ellipse at 50% 50%,#1d9e63,#0c6b3e 62%,#073d23)}
 #home .hub-art-chess{background:repeating-conic-gradient(#e8dcc0 0 25%,#4b2a6e 0 50%) 0 0/44px 44px}
-#home .hub-art-golf{background:linear-gradient(180deg,#7dd3fc 0 42%,#22c55e 43%,#14532d)}
-#home .hub-art-athletics{background:linear-gradient(180deg,#3d7ac8 0 38%,#b3402a 39%,#7c2413)}
+#home .hub-art-golf,#home .hub-art-athletics{background:#0b1220}
+#home .hub-art-golf img,#home .hub-art-athletics img{display:block;width:100%;height:100%;object-fit:cover}
+#home .hub-art-golf img{object-position:50% 55%}
+#home .hub-art-athletics img{object-position:50% 48%}
 #home .hub-art-bowling{background:#16132b}
 #home .hub-art-bowling img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 47%}
 #home .hub-art-boxing{background:radial-gradient(ellipse at 50% 45%,#7f1d1d,#111827 72%)}
