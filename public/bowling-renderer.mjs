@@ -1,6 +1,6 @@
 // Real-time WebGL alley. No remote assets; all geometry and textures local.
 import * as T from './bowling-vendor/three.module.min.js';
-import {HALF,PIN_Z,BALL_RADIUS,rack} from './bowling-model.mjs';
+import {HALF,BALL_RADIUS,rack,guidePath} from './bowling-model.mjs';
 const ZS=.72,z=v=>v*ZS;
 const rnd=(()=>{let n=0x71e40;return()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296}})();
 function texture(w,h,paint){
@@ -167,7 +167,8 @@ export class BowlingRenderer {
   scene.add(this.ball);
   this.ballShadow=plane(scene,new T.MeshBasicMaterial({map:aoTex,transparent:true,opacity:.85,depthWrite:false}),.34,.30,0,.004,0);
   this.guide=new T.Group();scene.add(this.guide);
-  for(let i=0;i<9;i++){const d=new T.Mesh(new T.CircleGeometry(.009,10),basic('#8ff3dc',.36-i*.025));d.rotation.x=-Math.PI/2;d.position.y=.008;this.guide.add(d)}
+  // Full-length guide to the pins (v1 stopped after ~2.4m), tapering dots.
+  for(let i=0;i<30;i++){const d=new T.Mesh(new T.CircleGeometry(.013,10),basic('#8ff3dc',.58-i*.013));d.rotation.x=-Math.PI/2;d.position.y=.008;this.guide.add(d)}
   this.camera.position.set(0,.63,1.45);this.camera.lookAt(0,.12,-2.0);
   this.camTarget=new T.Vector3();this.camLook=new T.Vector3();this.look=new T.Vector3(0,.12,-2.0);
   this.aim(rack(),0,0,0);
@@ -196,9 +197,11 @@ export class BowlingRenderer {
    m.visible=true;m.position.set(p.x,.135,z(p.z));m.quaternion.identity();const shadow=this.pinShadows.get(p.id);shadow.visible=true;shadow.position.set(p.x,.004,z(p.z));
   }
  }
- aim(pins,x=0,angle=0,spin=0){
+ aim(pins,shot=0,angle=0,spin=0){
+  const s=typeof shot==='object'&&shot!==null?shot:{x:shot,angle,spin},x=s.x||0;
   this.setRack(pins);this.ball.position.set(x,BALL_RADIUS,0);this.ball.quaternion.identity();this.ballShadow.position.set(x,.004,0);
-  this.guide.visible=true;for(let i=0;i<this.guide.children.length;i++){const travel=.36+i*.25;const d=this.guide.children[i];d.position.x=x+Math.tan(angle)*travel+spin*travel*travel*.001;d.position.z=z(-travel);d.visible=Math.abs(d.position.x)<HALF-.02}
+  const pts=guidePath(s);
+  this.guide.visible=true;for(let i=0;i<this.guide.children.length;i++){const d=this.guide.children[i],pt=pts[i];d.visible=!!pt;if(pt){d.position.x=pt.x;d.position.z=z(pt.z);const sc=i===pts.length-1?1.9:1;d.scale.set(sc,sc,1)}}
   this.camera.position.set(x*.28,.63,1.45);this.look.set(x*.25,.12,-2.0);this.camera.lookAt(this.look);
   this.draw();
  }

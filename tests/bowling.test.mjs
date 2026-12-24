@@ -35,9 +35,34 @@ test('rigid-body roll physically strikes, preserves remaining rack, and wide ang
  const second=M.simulateRoll({x:-.3,angle:0,power:.9,spin:0},a.standing);
  assert.equal(second.knocked+second.standing.length,a.standing.length);
  for(const p of second.standing)assert.ok(a.standing.some(q=>q.id===p.id));
- const strike=M.simulateRoll({x:-.02,angle:0,power:.96,spin:1});assert.equal(strike.knocked,10);assert.equal(strike.standing.length,0);
+ const strike=M.simulateRoll({x:.05,angle:0,power:.94,spin:.25});assert.equal(strike.knocked,10);assert.equal(strike.standing.length,0);
  const gutter=M.simulateRoll({x:0,angle:.095,power:.9,spin:0});assert.equal(gutter.gutter,true);assert.equal(gutter.knocked,0);
  const sim=new M.RollSimulation({x:.1,power:.9});for(let i=0;i<50;i++)sim.step();const poses=sim.snapshot();assert.ok(poses.ball.z<0);assert.ok(poses.pins.every(p=>p.q.every(Number.isFinite)));
+});
+test('default line is sensible and the pocket plateau carries reliably',()=>{
+ // Centre start, spin 50, power 90: 9 pins, and 9+ across 82-98% power,
+ // so a good pocket hit no longer dies at 2-7 pins like v1's default.
+ for(const power of [.82,.9,.98])assert.ok(M.simulateRoll({x:0,angle:0,power,spin:.5}).knocked>=9,'power '+power);
+ assert.deepEqual(M.DEFAULT_PREFS,{aim:0,spin:50,power:90});
+});
+test('guide runs the full lane and shows the hook into the pocket',()=>{
+ const pts=M.guidePath({x:0,angle:0,power:.9,spin:.5});
+ assert.ok(pts.length>=24);assert.equal(pts.at(-1).z,M.PIN_Z);
+ assert.ok(pts.at(-1).x>.07&&pts.at(-1).x<.14,'pocket entry '+pts.at(-1).x);
+ const straight=M.guidePath({x:0,angle:0,power:.9,spin:0});
+ assert.ok(Math.abs(straight.at(-1).x)<.01);
+});
+test('release timing breaks the deterministic 300 exploit',()=>{
+ assert.equal(M.timingNeedle(450),0);assert.equal(M.timingNeedle(0),-1);assert.equal(M.timingNeedle(900),1);
+ assert.equal(M.releaseLabel(0),'PERFECT RELEASE');assert.equal(M.releaseLabel(1),'WAYWARD RELEASE');
+ const perfect=M.applyReleaseTiming({x:.05,angle:0,power:.94,spin:.25},0);
+ assert.equal(M.simulateRoll(perfect).knocked,10);
+ // Same sliders every ball (the old Aim 0 / Spin 100 / Power 98 exploit)
+ // with human timing error: no longer a guaranteed strike each time.
+ const exploit={x:0,angle:0,power:.98,spin:1};
+ const results=[-.8,-.4,0,.4,.8].map(t=>M.simulateRoll(M.applyReleaseTiming(exploit,t)).knocked);
+ assert.ok(results.some(k=>k<10),'timing varies outcome: '+results);
+ assert.ok(Math.max(...results)<=10&&results.reduce((a,b)=>a+b,0)/results.length<10);
 });
 test('rival completes legal ten-frame game and settlement preserves zero balance and rejects incomplete game',()=>{
  let r=M.freshGame(),rng=M.seeded(77);for(let i=0;i<10;i++)r=M.rivalFrame(r,rng);assert.ok(r.done);
@@ -50,5 +75,5 @@ test('hub wiring, local real WebGL, physics and input cleanup',()=>{
  assert.match(read('index.html'),/bowling-slot/);assert.match(read('physics-v2.js'),/bowling\.js/);
  assert.match(read('bowling-renderer.mjs'),/WebGLRenderer/);assert.match(read('bowling-renderer.mjs'),/LatheGeometry/);
  assert.match(read('bowling.js'),/pointercancel/);assert.match(read('bowling.js'),/G\.settled/);
- assert.match(read('bowling-model.mjs'),/new C\.World/);
+ assert.match(read('bowling-model.mjs'),/new C\.World/);assert.match(read('bowling.js'),/startTiming/);assert.match(read('bowling.js'),/lockRelease/);assert.match(read('bowling-renderer.mjs'),/guidePath/);
 });
