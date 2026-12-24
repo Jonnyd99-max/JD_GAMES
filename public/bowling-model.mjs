@@ -7,10 +7,15 @@ export const STEP=1/120;
 export const HOOK_FORCE=3.4;
 // The ball centre sits below the pin's belly centre, so the compound-shape
 // contact normal points up and the solver can convert a head-on hit into a
-// launch (head pin centre reached 0.25-1.01m in sims). A real pin slides
-// and tips off its base instead. Cap upward pin velocity at a small hop;
-// horizontal momentum, and therefore pocket carry, is untouched.
-export const PIN_MAX_RISE_VELOCITY=.6;
+// launch. PR #36 capped upward velocity at 0.6m/s after each step, but the
+// solver's penetration correction still ratcheted the head pin centre to
+// 0.254m on the default pocket line (Jonny: "Its still jumping up").
+// Ground the pins properly: no upward velocity at all, and the centre of
+// mass can never rise above 0.145m (it starts at 0.135m), so a pin can
+// slide, tip and tumble but never jump. Livelier ball/pin contact below
+// restores the pocket carry the grounding would otherwise absorb.
+export const PIN_MAX_RISE_VELOCITY=0;
+export const PIN_MAX_CENTER_HEIGHT=.145;
 // Sensible opening line: centre start, hook into the 1-3 pocket at 90%.
 // Sim-verified 9 pins, with 9-10 across the whole 82-98% power plateau.
 export const DEFAULT_PREFS={aim:0,spin:50,power:90};
@@ -136,7 +141,7 @@ export class RollSimulation {
   this.shot=normaliseShot(shot);this.time=0;this.done=false;this.gutter=false;this.result=null;
   this.world=new C.World({gravity:vec(0,-9.81,0),allowSleep:true});this.world.broadphase=new C.SAPBroadphase(this.world);
   this.world.solver.iterations=16;this.world.solver.tolerance=1e-6;
-  for(const [a,b,friction,restitution] of [[bowlMat,laneMat,.12,.015],[pinMat,laneMat,.45,.02],[bowlMat,pinMat,.16,.34],[pinMat,pinMat,.18,.34],[bowlMat,gutterMat,.22,.02],[pinMat,gutterMat,.35,.03]])this.world.addContactMaterial(new C.ContactMaterial(a,b,{friction,restitution,contactEquationStiffness:1e8,contactEquationRelaxation:3}));
+  for(const [a,b,friction,restitution] of [[bowlMat,laneMat,.12,.015],[pinMat,laneMat,.45,.02],[bowlMat,pinMat,.10,.5],[pinMat,pinMat,.10,.5],[bowlMat,gutterMat,.22,.02],[pinMat,gutterMat,.35,.03]])this.world.addContactMaterial(new C.ContactMaterial(a,b,{friction,restitution,contactEquationStiffness:1e8,contactEquationRelaxation:3}));
   const box=(x,y,z,hx,hy,hz,mat=laneMat)=>{const body=new C.Body({mass:0,material:mat,position:vec(x,y,z),shape:new C.Box(vec(hx,hy,hz))});this.world.addBody(body);return body};
   box(0,-.07,-9.65,HALF,.07,11.05); // playable lane and pin deck
   for(const side of [-1,1]){box(side*(HALF+.15),-.19,-9.65,.15,.06,11.05,gutterMat);box(side*(HALF+.31),.05,-9.65,.025,.16,11.05,gutterMat)}
@@ -172,7 +177,10 @@ export class RollSimulation {
    const dry=clamp((-b.position.z-5)/12,0,1);b.force.x+=s.spin*dry*HOOK_FORCE;
   }
   this.world.step(STEP);
-  for(const p of this.pins)if(p.body.velocity.y>PIN_MAX_RISE_VELOCITY)p.body.velocity.y=PIN_MAX_RISE_VELOCITY;
+  for(const p of this.pins){
+   if(p.body.velocity.y>PIN_MAX_RISE_VELOCITY)p.body.velocity.y=PIN_MAX_RISE_VELOCITY;
+   if(p.body.position.y>PIN_MAX_CENTER_HEIGHT){p.body.position.y=PIN_MAX_CENTER_HEIGHT;if(p.body.velocity.y>0)p.body.velocity.y=0}
+  }
   if(b.position.z<-18.0&&this.hitTime===null)this.hitTime=this.time;
   // Mark each pin only once when its body truly tumbles or leaves the deck.
   for(const p of this.pins){

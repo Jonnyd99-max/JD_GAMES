@@ -195,7 +195,9 @@
   document.head.appendChild(athleticsScript);
   const bowlingScript=document.createElement('script');
   const bowlingUrl=new URL('bowling.js',document.currentScript.src);
-  bowlingUrl.search=new URL(document.currentScript.src).search;
+  // Versioned so phones cannot keep a cached pre-fix bowling module;
+  // bowling.js propagates the query to its model/renderer/css imports.
+  bowlingUrl.search='?v=20261224-grounded-pins';
   bowlingScript.type='module';bowlingScript.src=bowlingUrl.href;
   document.head.appendChild(bowlingScript);
 

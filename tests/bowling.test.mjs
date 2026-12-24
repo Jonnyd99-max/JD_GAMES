@@ -45,17 +45,26 @@ test('default line is sensible and the pocket plateau carries reliably',()=>{
  for(const power of [.82,.9,.98])assert.ok(M.simulateRoll({x:0,angle:0,power,spin:.5}).knocked>=9,'power '+power);
  assert.deepEqual(M.DEFAULT_PREFS,{aim:0,spin:50,power:90});
 });
-test('head pin hops instead of jumping on a head-on hit, pocket still carries',()=>{
- // Jonny: "When I hit the front pin head on it jumps up". Before the fix
- // the head pin centre reached 0.25m head-on at full power and 1.01m on
- // the old strike line; it starts at 0.135m, so allow only a small hop.
- for(const power of [.6,.73,.82,.9,.98,1]){
-  const sim=new M.RollSimulation({x:0,angle:0,power,spin:0});let maxY=0,maxVy=0;
-  while(!sim.done){sim.step();const head=sim.pins.find(p=>p.id===0);maxY=Math.max(maxY,head.body.position.y);maxVy=Math.max(maxVy,head.body.velocity.y)}
-  assert.ok(maxY<.17,'power '+power+' head pin centre maxY '+maxY);
-  assert.ok(maxVy<=M.PIN_MAX_RISE_VELOCITY+1e-9,'power '+power+' head pin maxVy '+maxVy);
+test('no pin jumps on head-on or pocket hits, pocket still carries',()=>{
+ // Jonny: "When I hit the front pin head on it jumps up", then after
+ // PR #36's velocity cap: "Its still jumping up". That cap was sampled
+ // after each step, but solver penetration correction ratcheted the head
+ // pin centre to 0.254m on the default pocket line. Pins are now grounded:
+ // zero upward velocity and centre never above 0.145m (starts 0.135m),
+ // checked for every pin, not just the head pin.
+ const shots=[
+  ...[.6,.73,.82,.9,.98,1].map(power=>({x:0,angle:0,power,spin:0})),
+  ...[.82,.9,.98].map(power=>({x:0,angle:0,power,spin:.5})),
+  {x:0,angle:0,power:.98,spin:1},
+ ];
+ for(const shot of shots){
+  const sim=new M.RollSimulation(shot);let maxY=0,maxVy=0;
+  while(!sim.done){sim.step();for(const p of sim.pins){maxY=Math.max(maxY,p.body.position.y);maxVy=Math.max(maxVy,p.body.velocity.y)}}
+  assert.ok(maxY<=M.PIN_MAX_CENTER_HEIGHT+1e-9,JSON.stringify(shot)+' pin centre maxY '+maxY);
+  assert.ok(maxVy<=M.PIN_MAX_RISE_VELOCITY+1e-9,JSON.stringify(shot)+' pin maxVy '+maxVy);
  }
  for(const power of [.82,.9,.98])assert.ok(M.simulateRoll({x:0,angle:0,power,spin:.5}).knocked>=9,'pocket power '+power);
+ assert.equal(M.simulateRoll({x:0,angle:0,power:.9,spin:.5}).knocked,10,'default line still strikes');
 });
 test('guide runs the full lane and shows the hook into the pocket',()=>{
  const pts=M.guidePath({x:0,angle:0,power:.9,spin:.5});
