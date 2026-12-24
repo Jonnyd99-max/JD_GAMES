@@ -16,7 +16,7 @@ panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</but
 <div class="gf-play" hidden><div class="gf-top"><button class="gf-btn" data-gf="menu">‹ TOURS</button><span class="gf-round"></span><button class="gf-btn" data-gf="sound"></button></div>
 <div class="gf-score"><div><small>YOU</small><br><b class="gf-you">0</b><br><span class="gf-you-dist"></span></div><div><small class="gf-hole-name"></small><br><b class="gf-wind"></b><br><span class="gf-turn"></span></div><div><small class="gf-rival-name">RIVAL</small><br><b class="gf-rival">0</b><br><span class="gf-rival-dist"></span></div></div>
 <p class="gf-status" role="status" aria-live="polite"></p>
-<div class="gf-stage"><canvas width="1100" height="640" tabindex="0" role="application" aria-label="First-person golf hole behind the ball. Pull back on the ball to set power, pull sideways for direction, release then tap to stop the timing needle in the ring. Arrow keys aim and set power, Space starts and stops the swing."></canvas>
+<div class="gf-stage"><canvas class="gf-gl" width="1100" height="640" aria-hidden="true"></canvas><canvas class="gf-2d" width="1100" height="640" tabindex="0" role="application" aria-label="First-person golf hole behind the ball. Pull back on the ball to set power, pull sideways for direction, release then tap to stop the timing needle in the ring. Arrow keys aim and set power, Space starts and stops the swing."></canvas>
 <div class="gf-overlay" hidden><div class="gf-modal"><h2 class="gf-dialog-title"></h2><p class="gf-dialog-copy"></p><button class="gf-btn primary" data-gf="again">PLAY AGAIN</button> <button class="gf-btn" data-gf="menu">TOURS</button></div></div></div>
 <div class="gf-power-label"><b>SHOT POWER <span class="gf-current-power"></span></b><span class="gf-target-label"></span></div>
 <div class="gf-meter gf-power-meter" role="meter" aria-label="Selected shot power" aria-valuemin="0" aria-valuemax="115"><i class="gf-power-fill"></i><div class="gf-power-target"></div><div class="gf-power-line"></div></div>
@@ -25,7 +25,20 @@ panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</but
 <button class="gf-btn primary" data-gf="swing" style="font-size:20px;padding:16px 24px">SWING</button></div>
 <p class="gf-note">Pull back on the ball = power, pull sideways = direction (slingshot) · release, then tap/SWING to stop needle in green timing zone · ←→ aim, ↑↓ power, Space swing/stop. Overpower (red) sprays if timing is off.</p></div>`;
 document.body.appendChild(panel);
-const $=s=>panel.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
+const $=s=>panel.querySelector(s),canvas=$('.gf-2d'),ctx=canvas.getContext('2d'),glCanvas=$('.gf-gl');
+// 3D course (Three.js, bowling vendor) lazy-loads on first tour hole; the
+// 2D canvas stays on top as the pull-back overlay and full fallback.
+let renderer3d=null,renderer3dState='idle';
+function ensure3d(){
+ if(renderer3dState!=='idle')return;renderer3dState='loading';
+ import(asset('golf-renderer.mjs')).then(mod=>{
+  try{renderer3d=new mod.GolfRenderer(glCanvas,()=>{
+    renderer3d=null;renderer3dState='failed';
+    panel.querySelector('.gf-stage').classList.remove('gl-on');safeDraw()});
+   renderer3dState='ready';panel.querySelector('.gf-stage').classList.add('gl-on');safeDraw();
+  }catch{renderer3d=null;renderer3dState='failed'}
+ }).catch(()=>{renderer3dState='failed'});
+}
 const card=document.createElement('button');card.className='card play gf-card';card.id='golf-card';
 card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">⛳</div><small>10 / TOUR GOLF</small><h2>JD GOLF</h2><p>TOURNAMENTS • CLUB & EQUIPMENT SHOP</p><strong>PLAY NOW →</strong>`;
 const slot=document.getElementById('golf-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
@@ -49,7 +62,7 @@ function safeDraw(...args){
   // A visual error must not strand a match in its flight phase.
   try{draw(...args);}catch(e){console.error('Golf render:',e);}
 }
-function show(id,page='clubhouse'){document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');
+function show(id,page='clubhouse'){if(id==='play')ensure3d();document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');
  $('.gf-menu').hidden=id!=='menu';$('.gf-play').hidden=id!=='play';if(id==='menu'){menuView=page;selectedItem=null;renderMenu();window.scrollTo(0,0);}}
 function goHome(){cancelMatch();panel.classList.add('hide');document.getElementById('home')?.classList.remove('hide')}
 function soundLabels(){panel.querySelectorAll('[data-gf="sound"]').forEach(b=>b.textContent=muted?'🔇 SOUND OFF':'🔊 SOUND ON')}
@@ -197,8 +210,41 @@ function drawTree(p,scale,seed){
  for(let i=0;i<3;i++){ctx.fillStyle=['#14532d','#166534','#22c55e'][i];ctx.beginPath();ctx.moveTo(p.x,p.y-h*(.55+i*.22));ctx.lineTo(p.x-w*(.58-i*.12),p.y-h*(.18+i*.2));ctx.lineTo(p.x+w*(.58-i*.12),p.y-h*(.18+i*.2));ctx.fill()}
  ctx.fillStyle='#bbf7d077';ctx.beginPath();ctx.moveTo(p.x,p.y-h*.99);ctx.lineTo(p.x+w*.1,p.y-h*.72);ctx.lineTo(p.x,p.y-h*.72);ctx.fill();
 }
+function guidePreview(){
+ if(!['aim','needle'].includes(G.phase)||playerBall().holed||viewBall)return null;
+ return M.simulateShot({hole:G.hole,from:playerBall().pos,aim:G.aim,power:G.power,timing:0,club:G.club,save,wind:G.wind,spin:G.spin});
+}
+function drawOverlay3d(){
+ // Transparent 2D overlay: foreground ball, tee, elastic pull line, label.
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(viewBall||playerBall().holed)return;
+ const dx=drag?M.clamp(drag.curX-drag.x,-150,150):0,dy=drag?M.clamp(drag.curY-drag.y,-30,190):0;
+ const bx=BALL_SCREEN.x+dx,by=BALL_SCREEN.y+dy;
+ ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(BALL_SCREEN.x,BALL_SCREEN.y+42,58,15,0,0,7);ctx.fill();
+ ctx.fillStyle='#f97316';ctx.beginPath();ctx.moveTo(BALL_SCREEN.x-13,BALL_SCREEN.y+42);ctx.lineTo(BALL_SCREEN.x+13,BALL_SCREEN.y+42);ctx.lineTo(BALL_SCREEN.x+5,BALL_SCREEN.y+12);ctx.lineTo(BALL_SCREEN.x-5,BALL_SCREEN.y+12);ctx.fill();
+ if(drag){ctx.strokeStyle=G.power>1?'#ef4444':'#facc15';ctx.lineWidth=6;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(BALL_SCREEN.x,BALL_SCREEN.y);ctx.lineTo(bx,by);ctx.stroke();ctx.setLineDash([]);
+   ctx.font='bold 24px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#052e16';ctx.lineWidth=5;const label=`${Math.round(G.power*100)}% POWER`;ctx.strokeText(label,bx,by-62);ctx.fillText(label,bx,by-62)}
+ const r=BALL_SCREEN.r,g=ctx.createRadialGradient(bx-r*.38,by-r*.42,r*.12,bx,by,r);g.addColorStop(0,'#fff');g.addColorStop(.72,'#f8fafc');g.addColorStop(1,'#94a3b8');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(bx,by,r,0,7);ctx.fill();ctx.strokeStyle='#cbd5e1';ctx.stroke();
+ ctx.fillStyle='#cbd5e199';for(let i=0;i<22;i++){const a=i*2.4,rr=r*(.25+(i%5)*.15);ctx.beginPath();ctx.arc(bx+Math.cos(a)*rr,by+Math.sin(a)*rr*.82,3.2,0,7);ctx.fill()}
+ if(!drag&&canAim()){ctx.font='bold 19px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#052e16';ctx.lineWidth=5;ctx.strokeText('⬇ PULL BACK ON THE BALL',BALL_SCREEN.x,by+82);ctx.fillText('⬇ PULL BACK ON THE BALL',BALL_SCREEN.x,by+82)}
+ ctx.textAlign='left';
+}
 function draw(ballOverride=null,path=null){
- if(!G)return;const pin=M.pinOf(G.hole),cam=camState(),W=canvas.width,H=canvas.height,horizon=H*.34;
+ if(!G)return;
+ if(renderer3d){
+  try{
+   const preview=guidePreview();
+   renderer3d.frame({hole:G.hole,pin:M.pinOf(G.hole),phase:G.phase,aim:G.aim,
+    focus:playerBall().pos,viewBall,ballTrail,
+    guidePath:preview?.path,guide:preview?.guide,land:preview?.land,
+    rivalPos:rivalBall().pos,rivalName:G.rival,rivalHoled:rivalBall().holed,
+    playerHoled:playerBall().holed});
+   drawOverlay3d();return;
+  }catch(e){console.error('Golf 3D render:',e);renderer3d=null;renderer3dState='failed';
+   panel.querySelector('.gf-stage').classList.remove('gl-on')}
+ }
+ const pin=M.pinOf(G.hole),cam=camState(),W=canvas.width,H=canvas.height,horizon=H*.34;
  // Sky, sun, clouds, mountains
  const sky=ctx.createLinearGradient(0,0,0,horizon*1.25);sky.addColorStop(0,'#38bdf8');sky.addColorStop(.65,'#bae6fd');sky.addColorStop(1,'#fef9c3');
  ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon+4);
