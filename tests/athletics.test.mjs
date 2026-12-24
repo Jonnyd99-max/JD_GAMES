@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as M from '../public/athletics-model.mjs';
+const read=f=>readFileSync(new URL(`../public/${f}`,import.meta.url),'utf8');
+const alt=i=>i%2?'R':'L',same=()=>'L';
+
+test('alternating L/R is fast, same-button spam cannot compete',()=>{
+ const fast=M.simulateRun('100m',alt,.09),slow=M.simulateRun('100m',alt,.14),spam=M.simulateRun('100m',same,.07);
+ assert.ok(fast.time>9.5&&fast.time<11.5,fast.time);
+ assert.ok(slow.time>fast.time);
+ assert.ok(spam.time>fast.time*1.8,spam.time);
+ assert.equal(spam.alternations,0);
+ // Even inhuman same-button mashing loses to human alternation.
+ assert.ok(M.simulateRun('100m',same,.04).time>fast.time*1.5);
+});
+test('400m stamina drains flat-out and same-button is hopeless',()=>{
+ const flat=M.simulateRun('400m',alt,.08);
+ assert.ok(flat.time>38&&flat.time<48,flat.time);
+ assert.ok(flat.stamina<35,flat.stamina);
+ assert.ok(M.simulateRun('400m',same,.08).time>flat.time*1.6);
+ const vest=M.simulateRun('400m',alt,.08,{speed:10,stamina:20,power:10,focus:10});
+ assert.ok(vest.stamina>flat.stamina);
+});
+test('hurdles: clearing beats clipping every hurdle',()=>{
+ const clear=M.simulateRun('hurdles',alt,.1,undefined,()=>true);
+ const hit=M.simulateRun('hurdles',alt,.1);
+ assert.equal(clear.stumbles,0);assert.equal(hit.stumbles,9);
+ assert.ok(clear.time<hit.time-2);
+ assert.ok(M.hurdleClear(13.5,15));assert.ok(!M.hurdleClear(10,15));assert.ok(!M.hurdleClear(15.2,15));
+});
+test('jump and javelin reward speed and angle',()=>{
+ assert.ok(M.jumpDistance(10,42)>M.jumpDistance(9,42));
+ assert.ok(M.jumpDistance(10,42)>M.jumpDistance(10,15));
+ assert.ok(M.jumpDistance(10,42)>7&&M.jumpDistance(10,42)<9.5);
+ assert.ok(M.javelinDistance(9.5,42)>M.javelinDistance(9.5,15));
+ assert.ok(M.javelinDistance(9.5,42)>65&&M.javelinDistance(9.5,42)<90);
+});
+test('rivals, placement, PB and kit shop',()=>{
+ const placed=M.placeResults('100m',10.2,()=>.5);
+ assert.ok(placed.place>=1&&placed.place<=3);
+ assert.equal(placed.rows.length,8);
+ assert.ok(M.isPB('100m',10.1,10.4));assert.ok(!M.isPB('100m',10.5,10.4));
+ assert.ok(M.isPB('longjump',8.1,7.9));
+ let save=M.normaliseSave(null);assert.equal(save.coins,120);
+ save.coins=500;const bought=M.buyKit(save,'spikes',1);
+ assert.ok(bought.ok);assert.equal(M.attributes(bought.save).speed,13);
+ assert.ok(!M.buyKit(bought.save,'spikes',3).ok); // no skipping tiers
+ const junk=M.normaliseSave({coins:-5,kit:{spikes:99},pb:{'100m':'x'}});
+ assert.equal(junk.coins,0);assert.equal(junk.kit.spikes,3);assert.equal(junk.pb['100m'],null);
+});
+test('wiring: slot 11, loader, mute, controls, tournament',()=>{
+ assert.match(read('index.html'),/athletics-slot/);
+ assert.match(read('physics-v2.js'),/athletics\.js/);
+ const ui=read('athletics.js');
+ assert.match(ui,/jd-sound-muted/);assert.match(ui,/jd-athletics-v1|SAVE_KEY/);
+ assert.match(ui,/FALSE START/);assert.match(ui,/TOURNAMENT/);
+ assert.match(ui,/pointerdown/);assert.match(ui,/ArrowLeft/);
+ assert.match(read('home-model.mjs'),/athletics.*slot: 11/s);
+});

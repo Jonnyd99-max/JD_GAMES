@@ -1,0 +1,138 @@
+// JD Athletics — pure model. Original track-and-field style game: alternate
+// L/R taps to run. Same-button spam gives almost nothing by design.
+export const SAVE_KEY='jd-athletics-v1';
+export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export function mulberry(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+export const EVENTS=[
+ {id:'100m',name:'100m Sprint',icon:'⚡',type:'race',distance:100,unit:'s',lower:true,desc:'Alternate L/R flat out. Watch the gun — false start and you restart.'},
+ {id:'longjump',name:'Long Jump',icon:'🦘',type:'jump',distance:40,unit:'m',lower:false,desc:'Build speed, hold ACTION at the board to set angle, release to fly.'},
+ {id:'javelin',name:'Javelin',icon:'🎯',type:'throw',distance:35,unit:'m',lower:false,desc:'Run up, hold ACTION before the line for angle, release to launch.'},
+ {id:'hurdles',name:'110m Hurdles',icon:'🚧',type:'race',distance:110,unit:'s',lower:true,hurdles:[15,25,35,45,55,65,75,85,95],desc:'Alternate L/R, tap ACTION just before each hurdle to clear it.'},
+ {id:'400m',name:'400m',icon:'🔥',type:'race',distance:400,unit:'s',lower:true,stamina:true,desc:'Pace it: flat out early and your legs die. Save some for the finish.'},
+];
+export const eventById=id=>EVENTS.find(e=>e.id===id)||EVENTS[0];
+
+// Rival target performances (best rival ~ strong club level).
+export const RIVALS=[
+ {name:'Bolt-on',color:'#f59e0b',skill:.97},{name:'Dash',color:'#38bdf8',skill:.93},
+ {name:'Flo',color:'#f472b6',skill:.90},{name:'Kip',color:'#34d399',skill:.87},
+ {name:'Vera',color:'#a78bfa',skill:.84},{name:'Mo',color:'#f87171',skill:.81},
+ {name:'Sana',color:'#facc15',skill:.78},
+];
+const BASE={'100m':10.15,'longjump':8.15,'javelin':82,'hurdles':12.1,'400m':41.5};
+export function rivalResult(eventId,rival,rng=Math.random){
+ const base=BASE[eventId],ev=eventById(eventId);
+ const jitter=1+(rng()-.5)*.035;
+ return ev.lower?base/rival.skill*jitter:base*rival.skill*jitter;
+}
+
+// Kit shop: attributes speed / stamina / power / focus.
+export const KIT=[
+ {slot:'spikes',name:'Spikes',icon:'👟',attr:'speed',tiers:[['Club Spikes',0,0],['Carbon Spikes',180,3],['Aero Spikes',450,6],['Gold Spikes',1000,10]]},
+ {slot:'vest',name:'Vest',icon:'🎽',attr:'stamina',tiers:[['Club Vest',0,0],['Cool Vest',160,3],['Aero Vest',420,6],['Gold Vest',950,10]]},
+ {slot:'gloves',name:'Grip Gloves',icon:'🧤',attr:'power',tiers:[['Bare Hands',0,0],['Grip Gloves',150,3],['Pro Gloves',400,6],['Gold Gloves',900,10]]},
+ {slot:'headband',name:'Headband',icon:'🎧',attr:'focus',tiers:[['Plain Band',0,0],['Focus Band',140,3],['Zen Band',380,6],['Gold Band',850,10]]},
+];
+export function normaliseSave(raw){
+ const s=raw&&typeof raw==='object'?raw:{};
+ const kit={};for(const k of KIT)kit[k.slot]=clamp(Math.floor(s.kit?.[k.slot])||0,0,k.tiers.length-1);
+ const pb={};for(const e of EVENTS){const v=s.pb?.[e.id];pb[e.id]=Number.isFinite(v)&&v>0?v:null}
+ const medals={gold:0,silver:0,bronze:0};
+ for(const m in medals)medals[m]=Math.max(0,Math.floor(s.medals?.[m])||0);
+ return {coins:Math.max(0,Math.floor(s.coins)||120),kit,pb,medals,
+  stats:{events:Math.max(0,Math.floor(s.stats?.events)||0),wins:Math.max(0,Math.floor(s.stats?.wins)||0),
+   tournaments:Math.max(0,Math.floor(s.stats?.tournaments)||0),titles:Math.max(0,Math.floor(s.stats?.titles)||0)}};
+}
+export function attributes(save){
+ const a={speed:10,stamina:10,power:10,focus:10};
+ for(const k of KIT)a[k.attr]+=k.tiers[save.kit[k.slot]][2];
+ return a;
+}
+export function buyKit(save,slot,tier){
+ const k=KIT.find(x=>x.slot===slot);if(!k||tier!==save.kit[slot]+1||tier>=k.tiers.length)return{ok:false,save};
+ const cost=k.tiers[tier][1];if(save.coins<cost)return{ok:false,save};
+ const next=structuredClone(save);next.coins-=cost;next.kit[slot]=tier;return{ok:true,save:next};
+}
+
+// --- Running ---------------------------------------------------------------
+// Alternating taps build speed; repeating the same side is near-useless and
+// breaks rhythm, so one-button mashing cannot win.
+export function createRunner(attrs={speed:10,stamina:10,power:10,focus:10}){
+ return {pos:0,speed:0,stamina:100,lastSide:null,lastTap:-1e9,taps:0,alternations:0,same:0,attrs,finished:false,time:0};
+}
+export function tap(runner,side,now){
+ const dt=now-runner.lastTap;runner.taps++;
+ const alternating=runner.lastSide&&runner.lastSide!==side;
+ const first=!runner.lastSide;
+ runner.lastSide=side;runner.lastTap=now;
+ if(first){runner.speed+=.55;return{boost:.55,alternating:false}}
+ if(!alternating){runner.same++;const boost=.07;runner.speed=Math.min(runner.speed+boost,5);return{boost,alternating:false,same:true}}
+ runner.alternations++;
+ // Rhythm window: alternating every 70–220ms is ideal; focus widens it.
+ const lo=.07,hi=.22+runner.attrs.focus*.004;
+ const rhythm=dt<lo?.45:dt<=hi?1:Math.max(.35,1-(dt-hi)*1.6);
+ const boost=.40*rhythm*(0.9+runner.attrs.speed*.012);
+ runner.speed+=boost;
+ return{boost,alternating:true,rhythm};
+}
+export function stepRunner(runner,dt,event){
+ if(runner.finished)return runner;
+ runner.time+=dt;
+ const maxSpeed=(10.05+runner.attrs.speed*.045)*(event?.stamina?1.58:1);
+ // Stamina: 400m drains hard above cruising speed, recovers slightly below.
+ if(event?.stamina){
+  const over=Math.max(0,runner.speed-9.0);const drain=(over*.55+over*over*.75)*(1.15-runner.attrs.stamina*.012);
+  runner.stamina=clamp(runner.stamina-drain*dt,0,100);
+ }
+ const staminaCap=event?.stamina?(runner.stamina<22?8.0+runner.stamina*.08:9.5+runner.stamina*.07):99;
+ const cap=Math.min(maxSpeed,staminaCap);
+ runner.speed=Math.min(runner.speed,cap+.35);
+ runner.speed=Math.max(0,runner.speed-(runner.speed>cap?5:.38)*dt);
+ runner.pos+=runner.speed*dt;
+ if(event&&runner.pos>=event.distance){runner.pos=event.distance;runner.finished=true}
+ return runner;
+}
+// Simulate a tapping policy: sideFn(tapIndex)->'L'|'R', interval seconds.
+export function simulateRun(eventId,sideFn,interval=.1,attrs,actionAt=null){
+ const ev=eventById(eventId),r=createRunner(attrs);
+ let t=0,nextTap=0,hurdleIdx=0,stumbles=0;
+ while(!r.finished&&t<180){
+  if(t>=nextTap){tap(r,sideFn(r.taps),t);nextTap=t+interval}
+  if(ev.hurdles&&hurdleIdx<ev.hurdles.length){
+   const h=ev.hurdles[hurdleIdx];
+   if(r.pos>=h){if(actionAt&&actionAt(h,h-1.5)){r.speed*=.93}else{stumbles++;r.speed*=.45}hurdleIdx++}
+  }
+  stepRunner(r,.01,ev);t+=.01;
+ }
+ return{time:r.time,pos:r.pos,stumbles,alternations:r.alternations,same:r.same,stamina:r.stamina};
+}
+// Jump / throw distance from run-up speed and release angle (degrees).
+export function jumpDistance(speed,angle,attrs={power:10}){
+ const eff=Math.sin(2*angle*Math.PI/180); // peaks at 45, real optimum lower
+ const angleFactor=.55+.45*eff;
+ return Math.max(0,(speed*speed*.082)*(angleFactor)*(0.92+attrs.power*.008));
+}
+export function javelinDistance(speed,angle,attrs={power:10}){
+ const eff=Math.sin(2*angle*Math.PI/180);
+ return Math.max(0,(speed*4.6+34)*(.45+.55*eff)*(0.9+attrs.power*.01));
+}
+// Hurdle clearance: jump pressed within window before hurdle.
+export function hurdleClear(pos,hurdle,attrs={focus:10}){
+ const gap=hurdle-pos,window=2.6+attrs.focus*.06;
+ return gap>0.4&&gap<=window;
+}
+// Placement among player + rivals. Returns sorted rows, player place, points.
+export function placeResults(eventId,playerValue,rng=Math.random){
+ const ev=eventById(eventId);
+ const rows=RIVALS.map(r=>({name:r.name,color:r.color,value:rivalResult(eventId,r,rng),you:false}));
+ rows.push({name:'YOU',color:'#ff5317',value:playerValue,you:true});
+ rows.sort((a,b)=>ev.lower?a.value-b.value:b.value-a.value);
+ const place=rows.findIndex(r=>r.you)+1;
+ return{rows,place,points:9-place,coins:[120,90,70,50,40,30,20,10][place-1]};
+}
+export function formatResult(eventId,v){
+ if(v==null)return'—';
+ return eventId==='400m'?v.toFixed(2)+'s':eventId==='100m'||eventId==='hurdles'?v.toFixed(2)+'s':v.toFixed(2)+'m';
+}
+export function isPB(eventId,value,pb){if(value==null)return false;if(pb==null)return true;return eventById(eventId).lower?value<pb:value>pb}
