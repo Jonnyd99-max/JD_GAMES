@@ -131,3 +131,68 @@ test('regression: fairway fills frame and chase-camera ball stays on screen',()=
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  for(const s of ['watchdog','finished','clearTimeout(watchdog)'])assert.ok(ui.includes(s),s);
 });
+
+test('regression: ball visible every shot of every hole, incl. driver apex',()=>{
+ // Jonny 24 Dec: first hole good, then ball disappeared. Old chase camera sat
+ // 9yd behind the ball, so a full-power driver apex projected to y=-4.
+ const save=M.defaultSave();
+ for(const hole of M.HOLES){
+  // Tee shot with every club at max power, then follow-up shots from where
+  // a skilled player actually lands, hole after hole.
+  for(const club of ['driver','wood','iron','wedge']){
+   const r=M.simulateShot({hole,from:{x:0,y:0},power:1.15,timing:.3,club,save,wind:{x:4,y:3},spin:{x:0,y:0}});
+   for(const pt of r.path){const cam=M.flightCameraFor(pt,M.pinOf(hole));const p=M.projectPoint(cam,pt,1100,640,pt.h);
+    assert.ok(p&&p.x>40&&p.x<1060&&p.y>30&&p.y<620,`${hole.name} ${club} ball on screen ${p&&Math.round(p.x)},${p&&Math.round(p.y)}`)}
+  }
+  let pos={x:0,y:0};
+  for(let shot=0;shot<6;shot++){
+   const pin=M.pinOf(hole),d=Math.hypot(pin.x-pos.x,pin.y-pos.y);
+   const club=M.recommendClub(save,d,M.surfaceAt(hole,pos)==='green');
+   const r=M.simulateShot({hole,from:pos,power:M.clamp(d/(M.clubStats(save,club).carry*1.1),.12,1),timing:.1,club,save,wind:{x:0,y:0},spin:{x:0,y:.4}});
+   assert.ok(Number.isFinite(r.end.x)&&Number.isFinite(r.end.y),'finite landing');
+   for(const pt of r.path){const cam=M.flightCameraFor(pt,pin);const p=M.projectPoint(cam,pt,1100,640,pt.h);
+    assert.ok(p&&p.y>30&&p.y<620,`${hole.name} shot ${shot+1} visible`)}
+   pos=r.end;if(r.holed)break;
+  }
+ }
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ // Stale flight state must be cleared on new match / menu / home, and timers
+ // from a previous hole must not fire into the next one.
+ for(const s of ['resetTransient','flightCameraFor','ballTrail','matchSeq','G.id===id'])assert.ok(ui.includes(s),s);
+ assert.ok((ui.match(/cancelMatch\(\)/g)||[]).length>=4,'cancel/reset on start/menu/home/card');assert.ok(ui.includes('function cancelMatch(){resetTransient();G=null}'),'cancel clears transient flight state');
+});
+
+test('first RAF timestamp before start is a finite first flight frame; end clamps',()=>{
+ const hole=M.HOLES[1],r=M.simulateShot({hole,from:{x:0,y:0},club:'driver',power:1,timing:0});
+ for(const elapsed of [-8.252,-1,0,1,750,1170,1500,1600,NaN]){
+  const f=M.flightFrame(r,elapsed);assert.ok([f.pos.x,f.pos.y,f.pos.h].every(Number.isFinite),String(elapsed));
+  if(elapsed<=0||Number.isNaN(elapsed))assert.deepEqual(f.pos,r.path[0]);
+  if(elapsed>=1500){assert.ok(f.done);assert.ok(Math.hypot(f.pos.x-r.end.x,f.pos.y-r.end.y)<1e-8);}
+ }
+ assert.equal(M.projectPoint(M.cameraFor({x:0,y:0},{x:120,y:0}),{},1100,640),null);
+ assert.equal(M.needlePosition(-8.252),0);
+ assert.equal(M.needlePosition(NaN),0);
+ assert.equal(M.needlePosition(575),.5);
+ assert.equal(M.needlePosition(2300),0);
+});
+
+test('turn order includes both tee shots, ties alternate, and cap/holed sides never shoot again',()=>{
+ const h=M.HOLES[0],ball=(x,strokes,holed=false)=>({pos:{x,y:0},strokes,holed});
+ assert.equal(M.nextTurn(h,ball(0,0),ball(0,0)),'you');
+ assert.equal(M.nextTurn(h,ball(0,2),ball(0,0),'you'),'rival'); // water replay
+ assert.equal(M.nextTurn(h,ball(100,1),ball(100,1),'rival'),'you');
+ assert.equal(M.nextTurn(h,ball(100,1),ball(100,1),'you'),'rival');
+ assert.equal(M.nextTurn(h,ball(200,1),ball(100,1)),'rival');
+ assert.equal(M.nextTurn(h,ball(0,8),ball(100,3)),'rival');
+ assert.equal(M.nextTurn(h,ball(h.length,3,true),ball(100,3)),'rival');
+ assert.equal(M.nextTurn(h,ball(h.length,3,true),ball(100,8)),null);
+ assert.equal(M.holeWinner(ball(100,8),ball(h.length,8,true)),'rival');
+ assert.equal(M.holeWinner(ball(h.length,4,true),ball(h.length,4,true)),'tie');
+});
+test('a capped ball is not a completed score; shootout does not increment original hole stats',()=>{
+ const h=M.HOLES[0],s=M.defaultSave(),tour=M.TOURS[0];
+ const r=M.settleMatch(s,tour,{winner:'rival',you:{strokes:8,holed:false},rival:{strokes:3,holed:true}},h);
+ assert.equal(r.save.stats.best,null);assert.equal(r.save.stats.birdies,0);
+ const tied=M.settleMatch(s,tour,{winner:'you',you:{strokes:3,holed:true},rival:{strokes:3,holed:true},shootout:{you:1,rival:3}},h);
+ assert.equal(tied.save.stats.best,3);assert.equal(tied.save.stats.birdies,1);assert.equal(tied.save.stats.matches,1);assert.equal(tied.save.stats.closest,1);
+});
