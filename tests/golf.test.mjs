@@ -98,3 +98,17 @@ test('UI wiring: slot, loader, shared mute, pull-back + needle', () => {
   for(const s of ['jd-sound-muted','jd:sound-muted','STOP IN RING','CLUB SHOP','EQUIPMENT','Closest-to-pin','pointerdown','visibilitychange'])
     assert.ok(ui.includes(s),s);
 });
+
+test('first-person projection and pull-back-on-ball mapping',()=>{
+ const hole=M.HOLES[0],cam=M.cameraFor({x:0,y:0},{x:120,y:6});
+ const near=M.projectPoint(cam,{x:30,y:2}),far=M.projectPoint(cam,{x:240,y:14});
+ assert.ok(near&&far);assert.ok(far.scale<near.scale,'farther objects smaller');
+ assert.ok(far.y<near.y,'farther objects nearer horizon');
+ assert.equal(M.projectPoint(cam,{x:-50,y:0}),null,'behind camera culled');
+ const pulled=M.pullToShot(0,115,.5,0);assert.ok(pulled.power>.95);
+ const left=M.pullToShot(-170,0,.8,0);assert.ok(left.aim>.15,'pull left slingshots right');
+ const right=M.pullToShot(170,0,.8,0);assert.ok(right.aim<-.15);
+ assert.equal(M.pullToShot(0,9999,.8,0).power,1.15,'power capped');
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ for(const s of ['PULL BACK ON THE BALL','BALL_SCREEN','pullToShot','cameraFor','projectPoint','viewBall'])assert.ok(ui.includes(s),s);
+});
