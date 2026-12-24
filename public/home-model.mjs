@@ -5,21 +5,29 @@ export const SOUND_KEY = 'jd-sound-muted';
 
 export const GAMES = [
   { id: 'drag-racer', slot: 1, cardId: null, title: 'Drag Racer', category: 'racing',
-    hook: 'Build, tune, burnout and race.', saveKey: 'jd-garage-v1', isNew: false },
+    hook: 'Build, tune, burnout and race.',
+    aliases: 'car cars racing race quarter mile dragster burnout championship garage tune tuning nitro gears', saveKey: 'jd-garage-v1', isNew: false },
   { id: 'flappy-king', slot: 2, cardId: 'flappy-king-card', title: 'Flappy King', category: 'arcade',
-    hook: 'Flap through the kingdom.', saveKey: 'jd-flappy-king-v1', isNew: false },
+    hook: 'Flap through the kingdom.',
+    aliases: 'flap bird king kingdom jump flying rescue', saveKey: 'jd-flappy-king-v1', isNew: false },
   { id: 'badge-breaker', slot: 3, cardId: 'badge-breaker-card', title: 'Badge Breaker', category: 'arcade',
-    hook: 'Smash 50 crests and flags.', saveKey: 'jd-badge-breaker-v1', isNew: false },
+    hook: 'Smash 50 crests and flags.',
+    aliases: 'breakout arkanoid brick bricks crest crests flag flags ballistic paddle smash united', saveKey: 'jd-badge-breaker-v1', isNew: false },
   { id: 'penalty', slot: 4, cardId: 'penalty-card', title: 'United Penalties', category: 'sport',
-    hook: 'Beat 8 keepers, win the cup.', saveKey: 'jd-penalty-v1', isNew: false },
+    hook: 'Beat 8 keepers, win the cup.',
+    aliases: 'penalty penalties shootout football soccer united manchester keeper goalkeeper spot kick cup goals', saveKey: 'jd-penalty-v1', isNew: false },
   { id: 'pub-tycoon', slot: 5, cardId: 'pub-card', title: 'Pub Tycoon', category: 'idle',
-    hook: 'Serve, hire and expand the JD Arms.', saveKey: 'jd-pub-v1', isNew: true },
+    hook: 'Serve, hire and expand the JD Arms.',
+    aliases: 'idle tycoon bar beer lager arms serve bartender clicker drinks venue', saveKey: 'jd-pub-v1', isNew: true },
   { id: 'darts', slot: 6, cardId: 'darts-card', title: 'Darts 501', category: 'sport',
-    hook: 'Ally Pally ladder, double out.', saveKey: 'jd-darts-v1', isNew: true },
+    hook: 'Ally Pally ladder, double out.',
+    aliases: '501 arrow arrows ally pally checkout treble bullseye 180 double', saveKey: 'jd-darts-v1', isNew: true },
   { id: 'pool', slot: 7, cardId: 'pool-card', title: 'Pool', category: 'sport',
-    hook: 'Smash Prize, cue shop, club ladder.', saveKey: 'jd-pool-v1', isNew: true },
+    hook: 'Smash Prize, cue shop, club ladder.',
+    aliases: '8ball eightball billiards billiard cue smash prize black ball', saveKey: 'jd-pool-v1', isNew: true },
   { id: 'kings-game', slot: 8, cardId: 'kings-game-card', title: "The King's Game", category: 'strategy',
-    hook: 'Heroes vs Villains chess + review.', saveKey: 'jd-kings-game-v1', isNew: true },
+    hook: 'Heroes vs Villains chess + review.',
+    aliases: 'chess king kings heroes villains checkmate board review ai', saveKey: 'jd-kings-game-v1', isNew: true },
 ];
 
 export const CATEGORIES = [
@@ -123,13 +131,22 @@ export function hubState(saves = {}, home = {}) {
   return { games, wins, champions, streak, continueGame: cont };
 }
 
+// Search normalisation: case/punctuation-insensitive, so "8-ball", "8 ball"
+// and "8ball" all match, "king's" matches "kings", and every word in a
+// multi-word query must match somewhere in title/hook/category/aliases.
+const normSearch = v => String(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+  .replace(/\b(8|eight) ball\b/g, '8ball').trim();
+
 export function filterGames(games, query = '', category = 'all') {
-  const q = String(query).trim().toLowerCase();
+  const tokens = normSearch(query).split(' ').filter(Boolean);
   return games.filter(g => {
     if (category === 'new' && !g.isNew) return false;
     if (category !== 'all' && category !== 'new' && g.category !== category) return false;
-    if (!q) return true;
-    return `${g.title} ${g.hook} ${g.category}`.toLowerCase().includes(q);
+    if (!tokens.length) return true;
+    const words = normSearch(`${g.title} ${g.hook} ${g.category} ${g.aliases || ''}`).split(' ');
+    // Whole-word / word-prefix match, so "cue" doesn't hit "rescue" and
+    // "car" still finds "cars".
+    return tokens.every(t => words.some(w => w.startsWith(t)));
   });
 }
 

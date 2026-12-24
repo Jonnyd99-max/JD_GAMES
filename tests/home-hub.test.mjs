@@ -69,6 +69,33 @@ test('search and category filtering', () => {
   assert.equal(filterGames(games, 'pool', 'arcade').length, 0);
 });
 
+test('search aliases: penalty/shootout/football/8-ball and friends all land', () => {
+  const { games } = hubState({}, {});
+  const ids = q => filterGames(games, q, 'all').map(g => g.id);
+  // The four Sparky flagged as returning nothing.
+  for (const q of ['penalty', 'shootout', 'football']) assert.deepEqual(ids(q), ['penalty'], q);
+  for (const q of ['8-ball', '8 ball', '8ball', 'eight ball']) assert.deepEqual(ids(q), ['pool'], q);
+  // Sensible aliases for every other game.
+  assert.deepEqual(ids('car'), ['drag-racer']);
+  assert.deepEqual(ids('racing'), ['drag-racer']);
+  assert.deepEqual(ids('bird'), ['flappy-king']);
+  assert.deepEqual(ids('breakout'), ['badge-breaker']);
+  assert.deepEqual(ids('crest'), ['badge-breaker']);
+  assert.deepEqual(ids('beer'), ['pub-tycoon']);
+  assert.deepEqual(ids('idle'), ['pub-tycoon']);
+  assert.deepEqual(ids('180'), ['darts']);
+  assert.deepEqual(ids('ally pally'), ['darts']);
+  assert.deepEqual(ids('cue'), ['pool']);
+  assert.deepEqual(ids('smash prize'), ['pool']);
+  assert.deepEqual(ids('king'), ['flappy-king', 'kings-game']);
+  assert.deepEqual(ids("king's"), ['kings-game']);
+  assert.deepEqual(ids('checkmate'), ['kings-game']);
+  // Multi-word: every token must match; aliases respect the category chip.
+  assert.deepEqual(ids('football pool'), []);
+  assert.deepEqual(filterGames(games, 'football', 'arcade'), []);
+  assert.deepEqual(filterGames(games, '8-ball', 'sport').map(g => g.id), ['pool']);
+});
+
 test('wiring: slots/order preserved, loader, mute sync, no save writes to games', () => {
   const html = read('index.html');
   // Drag first (inline onclick), Flappy placeholder second (nth-child replace),
