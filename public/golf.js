@@ -1,7 +1,8 @@
 const asset=n=>{const u=new URL(n,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
 const M=await import(asset('golf-model.mjs'));
+const {itemArt,tourArt}=await import(asset('golf-shop-art.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('golf.css');document.head.appendChild(css);
-let save=M.normaliseSave(),muted=false,audioCtx=null,master=null,shopTab='clubs';
+let save=M.normaliseSave(),muted=false,audioCtx=null,master=null,menuView='clubhouse',selectedItem=null;
 try{muted=localStorage.getItem('jd-sound-muted')==='true'}catch{}
 try{save=M.normaliseSave(JSON.parse(localStorage.getItem(M.SAVE_KEY)||'null'))}catch{}
 const persist=()=>{try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{}};
@@ -10,12 +11,8 @@ const swingSnd=p=>tone(300+p*500,.18,'sine',.2),holeSnd=()=>{[659,784,1046].forE
 
 const panel=document.createElement('section');panel.id='golf';panel.className='screen hide';
 panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</button><b>JD GOLF</b><span class="gf-eyebrow">10 / TOUR</span></header>
-<div class="gf-menu"><p class="gf-eyebrow">1V1 HOLES · TIE = CLOSEST TO PIN</p><h1>JD<br><em>GOLF</em></h1>
-<p class="gf-copy">First-person behind the ball: pull back on the ball itself to set power and direction, aim with the guide, release and stop the needle in the green timing zone. Wind, spin, bunkers, water and trees all count. Win tour holes for coins and trophies, then upgrade every club in your bag plus gloves, shoes, hat, shirt, bag and balls — equipment raises your player attributes. Everything is earnable by playing, no paywall.</p>
-<p class="gf-record"></p><div class="gf-attrs"></div><div class="gf-tours"></div>
-<div class="gf-tabs"><button class="gf-btn" data-tab="clubs">🏌️ CLUB SHOP</button><button class="gf-btn" data-tab="equipment">🧤 EQUIPMENT</button><button class="gf-btn" data-gf="sound"></button></div>
-<div class="gf-shop-grid"></div>
-<p class="gf-note">Attributes: shoes = power, glove = accuracy, shirt = spin, balls = putting, hat = wind resistance, bag = guide length. Club tiers add power/accuracy/guide/spin for that club. Guide shows the perfect-timing flight; needle error bends the shot. Progress saves in this browser.</p></div>
+<div class="gf-menu"><div class="gf-menu-bar"><div class="gf-record"></div><button class="gf-btn gf-mute" data-gf="sound"></button></div>
+<div class="gf-menu-content"></div></div>
 <div class="gf-play" hidden><div class="gf-top"><button class="gf-btn" data-gf="menu">‹ TOURS</button><span class="gf-round"></span><button class="gf-btn" data-gf="sound"></button></div>
 <div class="gf-score"><div><small>YOU</small><br><b class="gf-you">0</b><br><span class="gf-you-dist"></span></div><div><small class="gf-hole-name"></small><br><b class="gf-wind"></b><br><span class="gf-turn"></span></div><div><small class="gf-rival-name">RIVAL</small><br><b class="gf-rival">0</b><br><span class="gf-rival-dist"></span></div></div>
 <p class="gf-status" role="status" aria-live="polite"></p>
@@ -30,7 +27,7 @@ panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</but
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
 const card=document.createElement('button');card.className='card play gf-card';card.id='golf-card';
-card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">⛳</div><small>10 / TOUR GOLF</small><h2>JD GOLF</h2><p>1V1 HOLES • CLUB SHOP</p><strong>PLAY NOW →</strong>`;
+card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">⛳</div><small>10 / TOUR GOLF</small><h2>JD GOLF</h2><p>TOURNAMENTS • CLUB & EQUIPMENT SHOP</p><strong>PLAY NOW →</strong>`;
 const slot=document.getElementById('golf-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
 
 let G=null,anim=null,drag=null,needle=null,timer=null,viewBall=null,matchSeq=0,ballTrail=[];
@@ -52,31 +49,58 @@ function safeDraw(...args){
   // A visual error must not strand a match in its flight phase.
   try{draw(...args);}catch(e){console.error('Golf render:',e);}
 }
-function show(id){document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');
- $('.gf-menu').hidden=id!=='menu';$('.gf-play').hidden=id!=='play';if(id==='menu')renderMenu();}
+function show(id,page='clubhouse'){document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');
+ $('.gf-menu').hidden=id!=='menu';$('.gf-play').hidden=id!=='play';if(id==='menu'){menuView=page;selectedItem=null;renderMenu();window.scrollTo(0,0);}}
 function goHome(){cancelMatch();panel.classList.add('hide');document.getElementById('home')?.classList.remove('hide')}
 function soundLabels(){panel.querySelectorAll('[data-gf="sound"]').forEach(b=>b.textContent=muted?'🔇 SOUND OFF':'🔊 SOUND ON')}
 document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail?.muted;soundLabels()});
+const money=n=>n.toLocaleString()+' coins';
+const attrName={power:'Power',accuracy:'Accuracy',spin:'Spin',putting:'Putting',wind:'Wind resistance',guide:'Shot guide'};
+function menuHead(title,desc,back){
+ return `<div class="gf-page-heading"><button class="gf-back" data-menu="${back}">‹ ${back==='clubhouse'?'Clubhouse':back==='clubs'?'Club shop':'Equipment shop'}</button><p class="gf-eyebrow">JD GOLF / CLUBHOUSE</p><h2>${title}</h2><p>${desc}</p></div>`;
+}
+function openMenu(view,item=null){menuView=view;selectedItem=item;renderMenu();window.scrollTo(0,0);}
 function renderMenu(){
- $('.gf-record').innerHTML=`<b>${save.coins.toLocaleString()} coins</b> · 🏆 ${save.trophies} trophies · ${save.stats.wins}W–${save.stats.losses}L${save.stats.best?` · best hole ${save.stats.best}`:''} · ${save.stats.birdies} birdies`;
- const a=M.attributes(save),labels={power:'💪 Power (shoes)',accuracy:'🎯 Accuracy (glove)',spin:'🌀 Spin (shirt)',putting:'🕳️ Putting (balls)',wind:'🌬️ Wind resist (hat)',guide:'🧭 Guide (bag)'};
- $('.gf-attrs').innerHTML=Object.entries(a).map(([k,v])=>`<div class="gf-attr"><small>${labels[k]}</small><br><b>${v}</b><i><em style="width:${Math.min(100,v*2.2)}%"></em></i></div>`).join('');
- $('.gf-tours').innerHTML=M.TOURS.map(t=>{const locked=save.trophies<t.unlock,afford=save.coins>=t.entry;
-  return `<button class="gf-tour" data-tour="${t.id}" ${locked||!afford?'disabled':''}><small>${t.icon} ${locked?`🔒 ${t.unlock} TROPHIES`:`ENTRY ${t.entry} COINS`}</small><b>${t.name}</b><span>Win ${t.prize} coins + ${t.trophies} trophies · rival skill ${Math.round(t.skill*100)}% · wind up to ${t.wind} mph · ${save.tourWins[t.id]} wins${!afford&&!locked?' · need coins — Lakes is free':''}</span></button>`}).join('');
- panel.querySelectorAll('[data-tour]').forEach(b=>b.onclick=()=>startMatch(b.dataset.tour));
- panel.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('on',b.dataset.tab===shopTab);b.onclick=()=>{shopTab=b.dataset.tab;renderMenu()}});
- const grid=$('.gf-shop-grid');
- if(shopTab==='clubs'){
-  grid.innerHTML=M.CLUB_TYPES.map(c=>{const owned=save.clubs[c.id],next=owned+1,cs=M.clubStats(save,c.id);
-   return `<div class="gf-item"><small>${c.icon} ${c.name.toUpperCase()} · ${cs.tier}</small><b>${Math.round(cs.carry)} yd</b><span>Accuracy ${Math.round(cs.accuracy*100)}% · Guide ${Math.round(cs.guide*100)}% · Spin ${Math.round(cs.spin*100)}%</span><br><br>
-   ${M.CLUB_TIERS.map((t,i)=>i===0?'':`<button class="gf-btn" data-club="${c.id}:${i}" ${i>owned+1||(i===next&&save.coins<t.cost)?'disabled':''}>${i<=owned?(save.equippedClubs[c.id]===i?'✓ Equipped':'Equip '+t.name):`Buy ${t.name} · ${t.cost}`}</button>`).join(' ')}</div>`}).join('');
-  grid.querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{const [id,tier]=b.dataset.club.split(':');const r=M.buyClub(save,id,+tier);if(r.ok){save=r.save;persist();tone(880,.15)}renderMenu()});
+ $('.gf-record').innerHTML=`<span><small>BALANCE</small><b>◉ ${save.coins.toLocaleString()}</b></span><span><small>TROPHIES</small><b>🏆 ${save.trophies}</b></span><span><small>RECORD</small><b>${save.stats.wins}W–${save.stats.losses}L</b></span>`;
+ const el=$('.gf-menu-content');
+ if(menuView==='clubhouse'){
+  const a=M.attributes(save);
+  el.innerHTML=`<div class="gf-hero">${tourArt('lakes')}<div class="gf-hero-text"><p class="gf-eyebrow">WELCOME TO THE CLUBHOUSE</p><h2>YOUR NEXT<br>GREAT SHOT.</h2><p>Play. Upgrade. Compete.</p></div></div>
+   <div class="gf-destinations">
+    <button class="gf-destination gf-dest-tour" data-menu="tours"><div class="gf-dest-img">${tourArt('links')}</div><div><small>01 / PLAY</small><strong>Tournaments</strong><span>Choose a tour and compete</span></div><b>›</b></button>
+    <button class="gf-destination" data-menu="equipment"><div class="gf-dest-img">${itemArt('bag',3)}</div><div><small>02 / UPGRADE</small><strong>Equipment shop</strong><span>Gear, clothing and golf balls</span></div><b>›</b></button>
+    <button class="gf-destination" data-menu="clubs"><div class="gf-dest-img">${itemArt('driver',2)}</div><div><small>03 / UPGRADE</small><strong>Club shop</strong><span>Build your perfect bag</span></div><b>›</b></button>
+   </div><details class="gf-player-stats"><summary>Player attributes</summary><div class="gf-attrs">${Object.entries(a).map(([k,v])=>`<div class="gf-attr"><small>${attrName[k]}</small><br><b>${v}</b><i><em style="width:${Math.min(100,v*2.2)}%"></em></i></div>`).join('')}</div></details>
+   <details class="gf-player-stats"><summary>How to play</summary><p class="gf-note">Pull back on the ball to set power and direction, aim with the guide, then stop the needle in the green timing zone. Win tour holes for coins and trophies, upgrade your clubs and equipment. Progress saves in this browser.</p></details>`;
+ }else if(menuView==='tours'){
+  el.innerHTML=menuHead('Tournaments','Select a tour. Win 1v1 holes to earn coins and unlock higher tours.','clubhouse')+`<div class="gf-tours gf-tournament-grid">${M.TOURS.map(t=>{const locked=save.trophies<t.unlock,afford=save.coins>=t.entry;
+   return `<button class="gf-tour gf-tournament-card" data-tour="${t.id}" ${locked||!afford?'disabled':''}>${tourArt(t.id)}<div class="gf-card-copy"><small class="gf-shop-tag">${locked?'🔒 '+t.unlock+' TROPHIES':!afford?'NOT ENOUGH COINS':t.entry?'ENTRY '+money(t.entry):'FREE ENTRY'}</small><b>${t.name}</b><span>Prize ${money(t.prize)} · +${t.trophies} trophies</span><span class="gf-tour-meta">Rival ${Math.round(t.skill*100)}% · Wind ≤ ${t.wind} mph</span><span class="gf-card-cta">${locked?'Locked':!afford?'Play Lakes Tour to earn coins':'Play tour ›'}</span></div></button>`;
+  }).join('')}</div>`;
+ }else if(menuView==='clubs'||menuView==='equipment'){
+  const clubs=menuView==='clubs',items=clubs?M.CLUB_TYPES:M.EQUIPMENT;
+  el.innerHTML=menuHead(clubs?'Club shop':'Equipment shop',clubs?'Select a club to browse its upgrades and equip an owned tier.':'Select an equipment item to see its upgrades and attribute bonuses.','clubhouse')+`<div class="gf-category-grid">${items.map(c=>{const id=clubs?c.id:c.slot,tier=clubs?save.equippedClubs[id]:save.equipment[id],owned=clubs?save.clubs[id]:tier,info=clubs?M.CLUB_TIERS[tier].name:c.tiers[tier][0],limit=clubs?M.CLUB_TIERS.length:c.tiers.length;
+   return `<button class="gf-category-card" data-shopitem="${id}">${itemArt(id,tier)}<div class="gf-card-copy"><small class="gf-shop-tag">LVL ${tier+1} / ${limit}</small><b>${c.name}</b><span>${info}</span><span class="gf-card-cta">${owned===limit-1?'View owned tiers':'View upgrades'} ›</span></div></button>`;
+  }).join('')}</div>`;
  }else{
-  grid.innerHTML=M.EQUIPMENT.map(e=>{const owned=save.equipment[e.slot],next=owned+1;
-   return `<div class="gf-item"><small>${e.icon} ${e.name.toUpperCase()} → ${e.attr.toUpperCase()}</small><b>${e.tiers[owned][0]}</b><span>+${e.tiers[owned][2]} ${e.attr}${next<e.tiers.length?` · next +${e.tiers[next][2]}`:' · maxed'}</span><br><br>
-   ${next<e.tiers.length?`<button class="gf-btn" data-equip="${e.slot}:${next}" ${save.coins<e.tiers[next][1]?'disabled':''}>Buy ${e.tiers[next][0]} · ${e.tiers[next][1]} coins</button>`:'<b>MAX</b>'}</div>`}).join('');
-  grid.querySelectorAll('[data-equip]').forEach(b=>b.onclick=()=>{const [slot,tier]=b.dataset.equip.split(':');const r=M.buyEquipment(save,slot,+tier);if(r.ok){save=r.save;persist();tone(880,.15)}renderMenu()});
+  const clubs=menuView==='club-detail',c=(clubs?M.CLUB_TYPES:M.EQUIPMENT).find(x=>(clubs?x.id:x.slot)===selectedItem);
+  if(!c){openMenu(clubs?'clubs':'equipment');return}
+  const id=selectedItem,owned=clubs?save.clubs[id]:save.equipment[id],equipped=clubs?save.equippedClubs[id]:owned;
+  const tierList=clubs?M.CLUB_TIERS:c.tiers;
+  let description=clubs?'Select an available upgrade; purchased clubs equip automatically.':'Upgrade to increase '+attrName[c.attr].toLowerCase()+'. Purchased equipment equips automatically.';
+  el.innerHTML=menuHead(c.name,description,clubs?'clubs':'equipment')+`<div class="gf-detail-grid">${tierList.map((t,i)=>{
+   const name=clubs?t.name:t[0],cost=clubs?t.cost:t[1],active=i===equipped,available=i===owned+1,ownedTier=i<=owned,afford=save.coins>=cost;
+   let stats;
+   if(clubs){const preview={...save,equippedClubs:{...save.equippedClubs,[id]:i}},cs=M.clubStats(preview,id);stats=`<span>${Math.round(cs.carry)} yd carry · ${Math.round(cs.accuracy*100)}% accuracy</span><span>Guide ${Math.round(cs.guide*100)}% · Spin ${Math.round(cs.spin*100)}%</span>`;}
+   else stats=`<span>+${t[2]} ${attrName[c.attr]}</span>`;
+   const canEquip=clubs&&ownedTier&&!active&&i>0,action=active?'✓ Equipped':canEquip?'Equip':ownedTier?'Owned':available?(afford?'Buy · '+money(cost):'Need '+money(cost)):'Locked · '+money(cost);
+   return `<article class="gf-tier-card ${active?'equipped':''}">${itemArt(id,i)}<div class="gf-card-copy"><small class="gf-shop-tag">LEVEL ${i+1}${active?' · EQUIPPED':ownedTier?' · OWNED':''}</small><b>${name}</b>${stats}<button class="gf-btn gf-tier-buy ${available&&afford?'primary':''}" ${clubs?'data-club':'data-equip'}="${id}:${i}" ${canEquip||(available&&afford)?'':'disabled'}>${action}</button></div></article>`;
+  }).join('')}</div>`;
  }
+ panel.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>openMenu(b.dataset.menu));
+ panel.querySelectorAll('[data-shopitem]').forEach(b=>b.onclick=()=>openMenu(menuView==='clubs'?'club-detail':'equipment-detail',b.dataset.shopitem));
+ panel.querySelectorAll('[data-tour]').forEach(b=>b.onclick=()=>startMatch(b.dataset.tour));
+ panel.querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{const [id,tier]=b.dataset.club.split(':');const r=M.buyClub(save,id,+tier);if(r.ok){save=r.save;persist();tone(880,.15)}renderMenu()});
+ panel.querySelectorAll('[data-equip]').forEach(b=>b.onclick=()=>{const [id,tier]=b.dataset.equip.split(':');const r=M.buyEquipment(save,id,+tier);if(r.ok){save=r.save;persist();tone(880,.15)}renderMenu()});
  soundLabels();
 }
 function startMatch(tourId){
@@ -375,10 +399,10 @@ function stopNeedle(){
 }
 panel.addEventListener('click',e=>{
  const b=e.target.closest('[data-gf]');if(!b)return;const a=b.dataset.gf;
- if(a==='home')goHome();else if(a==='menu'){cancelMatch();show('menu')}
+ if(a==='home')goHome();else if(a==='menu'){cancelMatch();show('menu','tours')}
  else if(a==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted))}catch{}document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:{muted}}));soundLabels()}
  else if(a==='swing'){needle?stopNeedle():startNeedle()}
- else if(a==='again'&&G?.settled){const id=G.tour.id;if(save.coins>=G.tour.entry)startMatch(id);else{cancelMatch();show('menu')}}
+ else if(a==='again'&&G?.settled){const id=G.tour.id;if(save.coins>=G.tour.entry)startMatch(id);else{cancelMatch();show('menu','tours')}}
 });
 card.onclick=()=>{cancelMatch();show('menu');try{const h=JSON.parse(localStorage.getItem('jd-home-v1')||'{}');h.lastGame='golf';localStorage.setItem('jd-home-v1',JSON.stringify(h))}catch{}};
 canvas.addEventListener('pointerdown',e=>{if(G?.phase==='needle'){stopNeedle();return}if(!canAim()||drag)return;

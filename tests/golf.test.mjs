@@ -95,7 +95,7 @@ test('UI wiring: slot, loader, shared mute, pull-back + needle', () => {
   assert.match(read('index.html'),/golf-slot/);
   assert.match(read('physics-v2.js'),/golf\.js/);
   const ui=read('golf.js');
-  for(const s of ['jd-sound-muted','jd:sound-muted','STOP IN RING','CLUB SHOP','EQUIPMENT','Closest-to-pin','pointerdown','visibilitychange'])
+  for(const s of ['jd-sound-muted','jd:sound-muted','STOP IN RING','Club shop','Equipment shop','Closest-to-pin','pointerdown','visibilitychange'])
     assert.ok(ui.includes(s),s);
 });
 
@@ -231,4 +231,20 @@ test('power guide avoids water and timing target is independent of selected powe
  }
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  for(const part of ['gf-power-target','gf-timing-panel','M.idealPower','needle.pos-.5','M.minShotPower(G.club)'])assert.ok(ui.includes(part),part);
+});
+
+test('clubhouse routes each destination into its own catalogue and illustrated tiers',async()=>{
+ const {itemArt,tourArt}=await import('../public/golf-shop-art.mjs');
+ const items=[...M.CLUB_TYPES.map(c=>c.id),...M.EQUIPMENT.map(e=>e.slot)];
+ assert.equal(items.length,11);
+ for(const id of items){
+  const base=itemArt(id,0),max=itemArt(id,4);
+  assert.match(base,/<svg viewBox="0 0 200 132"/);
+  assert.match(max,/#f4c66b/);
+  assert.match(base,/<path|<circle/);
+  assert.notEqual(base,max);
+ }
+ for(const tour of M.TOURS)assert.match(tourArt(tour.id),/<svg viewBox="0 0 320 150"/);
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ for(const part of ['data-menu="tours"','data-menu="clubs"','data-menu="equipment"','data-shopitem','club-detail','equipment-detail','M.buyClub','M.buyEquipment'])assert.ok(ui.includes(part),part);
 });
