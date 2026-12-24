@@ -183,6 +183,11 @@
   boxingUrl.search=new URL(document.currentScript.src).search;
   boxingScript.type='module';boxingScript.src=boxingUrl.href;
   document.head.appendChild(boxingScript);
+  const golfScript=document.createElement('script');
+  const golfUrl=new URL('golf.js',document.currentScript.src);
+  golfUrl.search=new URL(document.currentScript.src).search;
+  golfScript.type='module';golfScript.src=golfUrl.href;
+  document.head.appendChild(golfScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');

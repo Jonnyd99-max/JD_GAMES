@@ -209,3 +209,12 @@ window. Touch controls work in landscape and portrait; A/D, hold S and J/K/L
 are keyboard alternatives. Esc pauses. Switching away or hiding the tab pauses
 a fight. Unfinished bouts are not saved; finishing awards the result once.
 Art is original generated WebP assets, no external downloads or audio.
+
+### JD Golf
+Original 1v1 tour golf: pull back for power, aim with a guide, stop the timing
+needle in the ring. Wind, spin, hazards and furthest-from-pin turn order;
+tied holes go to a closest-to-pin shootout. Four tours (entry coins, prizes,
+trophies) against AI rivals. Club shop upgrades driver/wood/iron/wedge/putter;
+equipment (gloves, shoes, hat, shirt, bag, balls) raises player attributes
+(accuracy, power, wind resistance, spin, guide, putting). All earnable by
+playing; save `jd-golf-v1`, shared sound mute.

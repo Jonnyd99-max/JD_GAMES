@@ -31,6 +31,9 @@ export const GAMES = [
   { id: 'boxing', slot: 9, cardId: 'boxing-card', title: 'Road to the Belt', category: 'sport',
     hook: 'Box, train and win the belt.',
     aliases: 'boxing boxer punch fight night gloves knockout ring', saveKey: 'jd-boxing-v1', isNew: true },
+  { id: 'golf', slot: 10, cardId: 'golf-card', title: 'JD Golf', category: 'sport',
+    hook: '1v1 tour holes, club shop.',
+    aliases: 'golf clash tour hole holes fairway green putt putting driver iron wedge closest pin clubs', saveKey: 'jd-golf-v1', isNew: true },
 ];
 
 export const CATEGORIES = [
@@ -118,6 +121,12 @@ function progressFor(id, s) {
       return { label: titles ? 'World champion 🏆' : wins ? `${wins} win${wins===1?'':'s'} · Rank ${unlocked+1}/3` : 'Your first bout awaits',
         fraction: titles ? 1 : unlocked / 3, wins, champion: titles > 0,
         detail: `${wins} W · ${num(save.losses)} L · ${num(save.draws)} D` };
+    }
+    case 'golf': {
+      const wins = num(save.stats?.wins), trophies = num(save.trophies), coins = num(save.coins);
+      return { label: trophies >= 200 ? 'Champions Tour unlocked 🏆' : wins ? `${fmt(coins)} coins · 🏆 ${trophies}` : 'Your first tee awaits',
+        fraction: Math.min(1, trophies / 200), wins, champion: trophies >= 200,
+        detail: `${wins} W · ${num(save.stats?.losses)} L · ${num(save.stats?.birdies)} birdies` };
     }
     default:
       return { label: '', fraction: 0, wins: 0, champion: false, detail: '' };
