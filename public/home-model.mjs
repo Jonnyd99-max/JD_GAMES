@@ -28,6 +28,9 @@ export const GAMES = [
   { id: 'kings-game', slot: 8, cardId: 'kings-game-card', title: "The King's Game", category: 'strategy',
     hook: 'Heroes vs Villains chess + review.',
     aliases: 'chess king kings heroes villains checkmate board review ai', saveKey: 'jd-kings-game-v1', isNew: true },
+  { id: 'boxing', slot: 9, cardId: 'boxing-card', title: 'Road to the Belt', category: 'sport',
+    hook: 'Box, train and win the belt.',
+    aliases: 'boxing boxer punch fight night gloves knockout ring', saveKey: 'jd-boxing-v1', isNew: true },
 ];
 
 export const CATEGORIES = [
@@ -108,6 +111,13 @@ function progressFor(id, s) {
       return { label: games ? `${games} game${games === 1 ? '' : 's'} · ${aiWins} AI win${aiWins === 1 ? '' : 's'}` : 'Heroes vs Villains await',
         fraction: Math.min(1, aiWins / 10), wins: aiWins, champion: num(save.ai?.hard?.w) > 0,
         detail: games ? `${games} battles fought` : 'PvP, AI and game review' };
+    }
+    case 'boxing': {
+      const wins = num(save.wins), titles = num(save.titles);
+      const unlocked = Math.min(2, num(save.unlocked));
+      return { label: titles ? 'World champion 🏆' : wins ? `${wins} win${wins===1?'':'s'} · Rank ${unlocked+1}/3` : 'Your first bout awaits',
+        fraction: titles ? 1 : unlocked / 3, wins, champion: titles > 0,
+        detail: `${wins} W · ${num(save.losses)} L · ${num(save.draws)} D` };
     }
     default:
       return { label: '', fraction: 0, wins: 0, champion: false, detail: '' };

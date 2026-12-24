@@ -34,7 +34,7 @@ if (home && grid) {
   const artClass = {
     'drag-racer': 'hub-art-drag', 'flappy-king': 'hub-art-flappy', 'badge-breaker': 'hub-art-badge',
     penalty: 'hub-art-penalty hub-scene', 'pub-tycoon': 'hub-art-pub hub-scene',
-    darts: 'hub-art-darts hub-scene', pool: 'hub-art-pool hub-scene', 'kings-game': 'hub-art-chess hub-scene',
+    darts: 'hub-art-darts hub-scene', pool: 'hub-art-pool hub-scene', 'kings-game': 'hub-art-chess hub-scene', boxing: 'hub-art-boxing',
   };
   function decorate(card, game) {
     if (!card) return;
