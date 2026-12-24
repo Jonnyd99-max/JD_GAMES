@@ -193,6 +193,11 @@
   athleticsUrl.search=new URL(document.currentScript.src).search;
   athleticsScript.type='module';athleticsScript.src=athleticsUrl.href;
   document.head.appendChild(athleticsScript);
+  const bowlingScript=document.createElement('script');
+  const bowlingUrl=new URL('bowling.js',document.currentScript.src);
+  bowlingUrl.search=new URL(document.currentScript.src).search;
+  bowlingScript.type='module';bowlingScript.src=bowlingUrl.href;
+  document.head.appendChild(bowlingScript);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');
