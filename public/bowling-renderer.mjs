@@ -38,13 +38,14 @@ const standard=(color,roughness=.5,metalness=0)=>new T.MeshStandardMaterial({col
 const basic=(color,opacity=1)=>new T.MeshBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity===1});
 function box(scene,mat,sx,sy,sz,x,y,zz){const mesh=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);mesh.position.set(x,y,zz);scene.add(mesh);return mesh}
 function plane(scene,mat,w,l,x,y,zz){const mesh=new T.Mesh(new T.PlaneGeometry(w,l),mat);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,y,zz);scene.add(mesh);return mesh}
-const PIN_PROFILE=[[.037,-.135],[.044,-.125],[.052,-.10],[.060,-.063],[.061,-.025],[.051,.013],[.037,.05],[.026,.087],[.024,.115],[.027,.14],[.034,.164],[.037,.193],[.032,.218],[.021,.238],[.002,.246]];
+// Smooth regulation-proportioned silhouette, independent of collision shapes.
+const PIN_PROFILE=[[.038,-.135],[.043,-.131],[.049,-.119],[.056,-.097],[.061,-.071],[.062,-.042],[.058,-.013],[.048,.018],[.037,.047],[.028,.073],[.024,.098],[.0245,.121],[.028,.144],[.034,.168],[.0355,.192],[.032,.213],[.024,.230],[.013,.241],[.002,.246]];
 function pinGeometry(){
- return new T.LatheGeometry(PIN_PROFILE.map(([r,y])=>new T.Vector2(r,y)),24);
+ const curve=new T.SplineCurve(PIN_PROFILE.map(([r,y])=>new T.Vector2(r,y)));return new T.LatheGeometry(curve.getPoints(56),40);
 }
 function collarGeometry(low,high){
  const radiusAt=y=>{for(let i=1;i<PIN_PROFILE.length;i++){const [r1,y1]=PIN_PROFILE[i-1],[r2,y2]=PIN_PROFILE[i];if(y>=y1&&y<=y2){return r1+(r2-r1)*(y-y1)/(y2-y1)}}return .027};
- return new T.LatheGeometry([low,(low+high)/2,high].map(y=>new T.Vector2(radiusAt(y)+.00065,y)),24);
+ return new T.LatheGeometry(Array.from({length:7},(_,i)=>{const y=low+(high-low)*i/6;return new T.Vector2(radiusAt(y)+.0012,y)}),40);
 }
 function marker(scene,x,zz,color){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute([x-.018,.003,zz+.05,x+.018,.003,zz+.05,x,.003,zz-.055],3));
@@ -71,8 +72,8 @@ export class BowlingRenderer {
   const pmrem=new T.PMREMGenerator(render);const rt=pmrem.fromScene(envScene,.12,.1,40);this.environmentTarget=rt;scene.environment=rt.texture;scene.environmentIntensity=.70;pmrem.dispose();envScene.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
   const wood=maple(),laneMat=new T.MeshPhysicalMaterial({map:wood,color:0xcda078,roughness:.19,metalness:.04,clearcoat:.95,clearcoatRoughness:.10,envMapIntensity:1.12});
   const gutters=standard('#202c42',.28,.65),charcoal=standard('#101828',.44,.12),wall=standard('#0f1830',.58,.05),trim=standard('#39435c',.35,.64),back=standard('#0b0f19',.85),gold=standard('#9c673d',.49,.16);
-  const white=new T.MeshPhysicalMaterial({color:'#fff8eb',roughness:.23,metalness:0,clearcoat:.7,envMapIntensity:1.0});
-  const red=new T.MeshPhysicalMaterial({color:'#d41d38',roughness:.30,clearcoat:.7});
+  const white=new T.MeshPhysicalMaterial({color:'#f4f1e9',roughness:.20,metalness:0,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.15});
+  const red=new T.MeshPhysicalMaterial({color:'#c8102c',roughness:.24,clearcoat:.9});
   const blueGlow=basic('#418dff'),violetGlow=basic('#9a62ff'),warmGlow=basic('#ffe1ad');
   const aoTex=radialTexture('rgba(0,0,0,ALPHA)',.62),lightTex=radialTexture('rgba(115,145,255,ALPHA)',.32),warmTex=radialTexture('rgba(255,218,154,ALPHA)',.28);
   this.shadowTexture=aoTex;
@@ -151,7 +152,7 @@ export class BowlingRenderer {
   scene.add(new T.HemisphereLight('#bfd4ff','#85613f',1.35));scene.add(new T.AmbientLight('#b7c2e0',.38));
   const key=new T.DirectionalLight('#fff0d9',1.65);key.position.set(-2.8,5,2.8);key.target.position.set(0,0,-6.6);scene.add(key,key.target);
   key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-4.5,right:4.5,top:9,bottom:-9,near:.1,far:20});key.shadow.bias=-.0004;key.shadow.normalBias=.015;
-  const lightPin=new T.SpotLight('#ffe0b0',31,9,Math.PI/3,.7,2);lightPin.position.set(0,1.8,z(-18.1));lightPin.target.position.set(0,.1,z(-19));scene.add(lightPin,lightPin.target);
+  const lightPin=new T.SpotLight('#fff0d4',18,9,Math.PI/3,.7,2);lightPin.position.set(0,1.8,z(-18.1));lightPin.target.position.set(0,.1,z(-19));scene.add(lightPin,lightPin.target);
   for(const side of [-1,1]){const l=new T.PointLight(side===-1?'#406bff':'#b95cff',4,5,2);l.position.set(side*1.5,1.15,-.4);scene.add(l)}
   this.pinMat=white;this.collarMat=red;this.pinMeshes=new Map();this.pinShadows=new Map();
   this.ball=new T.Group();const ballMat=new T.MeshPhysicalMaterial({map:ballMarble(),roughness:.12,metalness:.15,clearcoat:1,clearcoatRoughness:.07,envMapIntensity:1.9});
@@ -175,7 +176,8 @@ export class BowlingRenderer {
  }
  makePin(x,zz,white,red,shadow=true){
   const group=new T.Group();const b=new T.Mesh(pinGeometry(),white);b.castShadow=shadow;b.receiveShadow=true;group.add(b);
-  for(const [low,high] of [[.094,.109],[.121,.137]])group.add(new T.Mesh(collarGeometry(low,high),red));
+  for(const [low,high] of [[.088,.108],[.122,.142]])group.add(new T.Mesh(collarGeometry(low,high),red));
+  const foot=new T.Mesh(new T.CylinderGeometry(.0378,.039,.005,40),standard('#b8bec8',.40,.1));foot.position.y=-.1325;group.add(foot);
   group.position.set(x,.135,zz);this.scene.add(group);return group;
  }
  resize(){

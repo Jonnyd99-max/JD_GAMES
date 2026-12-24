@@ -19,6 +19,8 @@ if (home && grid) {
 
   // --- Stats strip (real totals from the saves) ---------------------------
   function renderStats() {
+    const eyebrow=home.querySelector('.hub-eyebrow');
+    if(eyebrow)eyebrow.textContent=`YOUR ARCADE · ${state.games.length} GAMES`;
     const stats = [
       [String(state.games.length), 'GAMES'],
       [state.wins.toLocaleString('en-GB'), 'WINS'],
@@ -34,7 +36,7 @@ if (home && grid) {
   const artClass = {
     'drag-racer': 'hub-art-drag', 'flappy-king': 'hub-art-flappy', 'badge-breaker': 'hub-art-badge',
     penalty: 'hub-art-penalty hub-scene', 'pub-tycoon': 'hub-art-pub hub-scene',
-    darts: 'hub-art-darts hub-scene', pool: 'hub-art-pool hub-scene', 'kings-game': 'hub-art-chess hub-scene', boxing: 'hub-art-boxing', golf: 'hub-art-golf hub-scene', athletics: 'hub-art-athletics hub-scene',
+    darts: 'hub-art-darts hub-scene', pool: 'hub-art-pool hub-scene', 'kings-game': 'hub-art-chess hub-scene', boxing: 'hub-art-boxing', golf: 'hub-art-golf hub-scene', athletics: 'hub-art-athletics hub-scene', bowling: 'hub-art-bowling',
   };
   function decorate(card, game) {
     if (!card) return;
@@ -50,7 +52,7 @@ if (home && grid) {
     // canvas, crest, or emoji scene); keep it, restyle its frame.
     const art = card.querySelector(':scope > div');
     if (art) {
-      art.classList.add('hub-art', ...artClass[game.id].split(' '));
+      art.classList.add('hub-art', ...(artClass[game.id] || 'hub-scene').split(' '));
       const badge = document.createElement('span');
       badge.className = 'hub-badge';
       badge.textContent = `${String(game.slot).padStart(2, '0')} · ${game.category.toUpperCase()}`;
