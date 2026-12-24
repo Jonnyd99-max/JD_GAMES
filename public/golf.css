@@ -28,3 +28,56 @@
 .gf-overlay{position:absolute;inset:0;display:grid;place-items:center;background:#02061799}.gf-overlay[hidden]{display:none}
 .gf-modal{background:#0f1b27;border:1px solid #3b4a5a;border-radius:20px;padding:26px;max-width:460px;text-align:center;margin:16px}
 @media(max-width:640px){.gf-controls{grid-template-columns:1fr}.gf-score>div{min-width:100px;padding:8px}.gf-status{font-size:16px}}
+
+/* Clubhouse: deliberately separate pages, with a product-card catalogue. */
+#golf .gf-menu{max-width:1040px;margin:0 auto;color:#f2f7f1}
+#golf .gf-menu[hidden],#golf .gf-play[hidden]{display:none}
+.gf-menu-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:16px 0}
+.gf-record{display:flex;gap:16px;flex-wrap:wrap;color:#eff6f1}
+.gf-record span{display:flex;flex-direction:column;gap:3px}
+.gf-record small{font-size:10px;letter-spacing:1px;color:#a1b7ae;font-weight:800}
+.gf-record b{font-size:17px;color:#e2f4d1}
+.gf-mute{font-size:11px;white-space:nowrap;padding:9px}
+.gf-hero{position:relative;min-height:220px;overflow:hidden;border-radius:24px;border:1px solid #36594a;background:#102b23;isolation:isolate}
+.gf-hero>.gf-tour-art{position:absolute;width:100%;height:100%;object-fit:cover;inset:0;z-index:-2}
+.gf-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#0d211dea,#122e25bb 38%,#122e2500);z-index:-1}
+.gf-hero-text{padding:26px 24px;max-width:390px}
+.gf-hero h2{font-size:clamp(30px,5vw,58px);letter-spacing:-1.6px;line-height:.98;margin:12px 0;color:#f3f7e5}
+.gf-hero-text>p:last-child{font-size:14px;color:#d1e8ca}
+.gf-destinations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.gf-destination{border:1px solid #304b43;background:linear-gradient(140deg,#20372d,#101e21);border-radius:18px;color:#eef6ee;display:grid;grid-template-columns:76px minmax(0,1fr) 16px;align-items:center;gap:8px;text-align:left;padding:12px 10px;min-height:106px;transition:border-color .15s}
+.gf-destination:hover,.gf-category-card:hover,.gf-tour:not(:disabled):hover{border-color:#8bdd92}
+.gf-destination .gf-dest-img{height:76px;overflow:hidden;border-radius:10px;background:#102823}
+.gf-dest-img svg{width:100%;height:100%;object-fit:contain}
+.gf-destination small,.gf-shop-tag{font-size:10px;color:#b4deaa;font-weight:800;letter-spacing:.8px;display:block}
+.gf-destination strong{display:block;font-size:17px;line-height:1.15;margin:5px 0}
+.gf-destination span{display:block;color:#bacfc5;font-size:12px;line-height:1.3}
+.gf-destination>b{font-size:26px;color:#b1e5a9;text-align:center}
+.gf-player-stats{margin-top:12px;border:1px solid #30433b;border-radius:14px;padding:14px;background:#11251f}
+.gf-player-stats summary{cursor:pointer;font-size:14px;font-weight:700;color:#c3e6c4}
+.gf-back{border:0;background:transparent;color:#c6eac0;padding:10px 0;font-weight:800;font-size:14px;text-align:left}
+.gf-page-heading{margin:10px 0 18px}
+.gf-page-heading h2{font-size:clamp(28px,5vw,45px);letter-spacing:-1px;margin:6px 0;color:#f0f7ed}
+.gf-page-heading>p:not(.gf-eyebrow){margin:8px 0;color:#b7c9c0;line-height:1.45;font-size:14px}
+.gf-category-grid,.gf-detail-grid,.gf-tournament-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin:12px 0}
+.gf-category-card,.gf-tier-card,.gf-tournament-card{padding:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #334e45;border-radius:18px;background:linear-gradient(145deg,#182f28,#101d20);text-align:left;color:#f0f7ee;min-width:0}
+.gf-category-card>.gf-item-art,.gf-tier-card>.gf-item-art{display:block;width:100%;height:122px;background:radial-gradient(ellipse,#263d35,#152825)}
+.gf-tournament-card>.gf-tour-art{display:block;width:100%;height:auto;aspect-ratio:320/150}
+.gf-card-copy{padding:13px;display:flex;flex-direction:column;gap:5px;flex:1;width:100%}
+.gf-card-copy b{font-size:18px;margin:0;color:#f1f7f0;line-height:1.2}
+.gf-card-copy span{color:#b7ccc2;font-size:12px;line-height:1.4}
+.gf-card-copy .gf-card-cta{font-weight:bold;color:#b0e9ad;margin-top:auto;padding-top:10px}
+.gf-tier-card.equipped{border-color:#77d794;box-shadow:0 0 0 1px #77d79444}
+.gf-tier-buy{width:100%;font-size:12px;min-height:42px;padding:9px 5px;margin-top:auto}
+.gf-tier-buy.primary{background:#20763e;border-color:#74c98d}
+.gf-tournament-card:disabled{opacity:.65;cursor:default}
+.gf-tour-meta{margin-top:3px}
+@media(max-width:640px){
+ .gf-destinations{grid-template-columns:1fr;gap:8px}.gf-destination{min-height:86px;grid-template-columns:78px minmax(0,1fr) 18px;padding:8px 12px}
+ .gf-destination .gf-dest-img{height:68px}.gf-hero{min-height:175px}.gf-hero-text{padding:22px 18px}
+ .gf-record{gap:11px}.gf-record b{font-size:15px}.gf-record small{font-size:9px}.gf-mute{font-size:10px;padding:8px 6px}
+ .gf-category-grid,.gf-detail-grid,.gf-tournament-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .gf-card-copy{padding:10px}.gf-card-copy b{font-size:16px}.gf-category-card>.gf-item-art,.gf-tier-card>.gf-item-art{height:108px}
+ .gf-menu-bar{margin-top:12px}.gf-shop-tag{font-size:9px}
+}
+@media(max-width:355px){.gf-record{gap:7px}.gf-record b{font-size:13px}.gf-category-grid,.gf-detail-grid,.gf-tournament-grid{grid-template-columns:1fr}}
