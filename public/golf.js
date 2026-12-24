@@ -11,7 +11,7 @@ const swingSnd=p=>tone(300+p*500,.18,'sine',.2),holeSnd=()=>{[659,784,1046].forE
 const panel=document.createElement('section');panel.id='golf';panel.className='screen hide';
 panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</button><b>JD GOLF</b><span class="gf-eyebrow">10 / TOUR</span></header>
 <div class="gf-menu"><p class="gf-eyebrow">1V1 HOLES · TIE = CLOSEST TO PIN</p><h1>JD<br><em>GOLF</em></h1>
-<p class="gf-copy">First-person behind the ball: pull back on the ball itself to set power and direction, aim with the guide, release and stop the needle in the white ring. Wind, spin, bunkers, water and trees all count. Win tour holes for coins and trophies, then upgrade every club in your bag plus gloves, shoes, hat, shirt, bag and balls — equipment raises your player attributes. Everything is earnable by playing, no paywall.</p>
+<p class="gf-copy">First-person behind the ball: pull back on the ball itself to set power and direction, aim with the guide, release and stop the needle in the green timing zone. Wind, spin, bunkers, water and trees all count. Win tour holes for coins and trophies, then upgrade every club in your bag plus gloves, shoes, hat, shirt, bag and balls — equipment raises your player attributes. Everything is earnable by playing, no paywall.</p>
 <p class="gf-record"></p><div class="gf-attrs"></div><div class="gf-tours"></div>
 <div class="gf-tabs"><button class="gf-btn" data-tab="clubs">🏌️ CLUB SHOP</button><button class="gf-btn" data-tab="equipment">🧤 EQUIPMENT</button><button class="gf-btn" data-gf="sound"></button></div>
 <div class="gf-shop-grid"></div>
@@ -21,10 +21,12 @@ panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</but
 <p class="gf-status" role="status" aria-live="polite"></p>
 <div class="gf-stage"><canvas width="1100" height="640" tabindex="0" role="application" aria-label="First-person golf hole behind the ball. Pull back on the ball to set power, pull sideways for direction, release then tap to stop the timing needle in the ring. Arrow keys aim and set power, Space starts and stops the swing."></canvas>
 <div class="gf-overlay" hidden><div class="gf-modal"><h2 class="gf-dialog-title"></h2><p class="gf-dialog-copy"></p><button class="gf-btn primary" data-gf="again">PLAY AGAIN</button> <button class="gf-btn" data-gf="menu">TOURS</button></div></div></div>
-<div class="gf-meter" aria-hidden="true"><i class="gf-power-fill"></i><div class="gf-ring"></div><div class="gf-needle" hidden></div></div>
+<div class="gf-power-label"><b>SHOT POWER <span class="gf-current-power"></span></b><span class="gf-target-label"></span></div>
+<div class="gf-meter gf-power-meter" role="meter" aria-label="Selected shot power" aria-valuemin="0" aria-valuemax="115"><i class="gf-power-fill"></i><div class="gf-power-target"></div><div class="gf-power-line"></div></div>
+<div class="gf-timing-panel" hidden><div class="gf-power-label"><b>SWING TIMING</b><span>STOP IN GREEN</span></div><div class="gf-meter gf-timing-meter" aria-hidden="true"><div class="gf-ring"></div><div class="gf-needle" hidden></div></div></div>
 <div class="gf-controls"><div><div class="gf-clubs"></div><div class="gf-spin" style="margin-top:8px"><span>Spin:</span></div></div>
 <button class="gf-btn primary" data-gf="swing" style="font-size:20px;padding:16px 24px">SWING</button></div>
-<p class="gf-note">Pull back on the ball = power, pull sideways = direction (slingshot) · release, then tap/SWING to stop needle in ring · ←→ aim, ↑↓ power, Space swing/stop. Overpower (red) sprays if timing is off.</p></div>`;
+<p class="gf-note">Pull back on the ball = power, pull sideways = direction (slingshot) · release, then tap/SWING to stop needle in green timing zone · ←→ aim, ↑↓ power, Space swing/stop. Overpower (red) sprays if timing is off.</p></div>`;
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
 const card=document.createElement('button');card.className='card play gf-card';card.id='golf-card';
@@ -85,14 +87,44 @@ function startMatch(tourId){
  G={id:++matchSeq,tour,hole,wind:{x:Math.cos(wa)*ws,y:Math.sin(wa)*ws},rival:M.RIVALS[Math.floor(Math.random()*M.RIVALS.length)],
    you:{pos:{x:0,y:0},strokes:0,holed:false},rivalS:{pos:{x:0,y:0},strokes:0,holed:false},
    aim:0,power:.8,club:'driver',spin:{x:0,y:0},phase:'aim',last:'rival',shootout:false,settled:false,seed:(Math.random()*1e9)|0};
- $('.gf-overlay').hidden=true;show('play');setupShot();status(`You tee off vs ${G.rival}. Pull back on the ball, release, stop needle in ring.`);
+ $('.gf-overlay').hidden=true;show('play');setupShot();status(`You tee off vs ${G.rival}. Pull back on the ball, release, stop needle in green timing zone.`);
 }
 function status(t){$('.gf-status').textContent=t}
 function currentDist(s){return Math.round(dist(s.pos,M.pinOf(G.hole)))}
 function setupShot(){
  G.phase='aim';const b=playerBall(),d=dist(b.pos,M.pinOf(G.hole));
  G.club=M.recommendClub(save,d,M.surfaceAt(G.hole,b.pos)==='green');
- const cs=M.clubStats(save,G.club);G.power=M.clamp(d/(cs.carry*1.1),.12,1);G.aim=0;renderPlay();
+ const cs=M.clubStats(save,G.club);G.power=M.clamp(d/(cs.carry*1.1),M.minShotPower(G.club),1);G.aim=0;renderPlay();
+}
+function renderPowerGuide(){
+ const meter=$('.gf-power-meter'),active=['aim','needle'].includes(G.phase);
+ $('.gf-timing-panel').hidden=G.phase!=='needle';
+ const pct=p=>p/M.MAX_SHOT_POWER*100;
+ meter.setAttribute('aria-valuenow',Math.round(G.power*100));
+ $('.gf-power-fill').style.width=pct(G.power)+'%';
+ $('.gf-power-line').style.left=pct(G.power)+'%';
+ $('.gf-current-power').textContent=Math.round(G.power*100)+'%';
+ meter.classList.toggle('overpower',G.power>1);
+ const marker=$('.gf-power-target'),label=$('.gf-target-label');
+ marker.hidden=!active;meter.classList.remove('on-target');meter.removeAttribute('aria-valuetext');
+ if(!active){label.textContent='';return}
+ const from=playerBall().pos;
+ // Dragging power alone doesn't change the target. Recompute for each lie,
+ // club, wind, aim or spin change, including the closest-to-pin shootout.
+ const key=[G.hole.name,from.x,from.y,G.club,G.aim,G.wind.x,G.wind.y,G.spin.x,G.spin.y].join('|');
+ if(G.powerGuideKey!==key){
+  G.powerGuideKey=key;
+  G.powerGuide=M.idealPower({hole:G.hole,from,aim:G.aim,club:G.club,save,wind:G.wind,spin:G.spin});
+ }
+ const target=G.powerGuide;
+ marker.hidden=!target.available;
+ if(!target.available){label.textContent='Aim away from water';return}
+ const lo=Math.max(M.minShotPower(G.club),target.power-M.POWER_ZONE),hi=Math.min(M.MAX_SHOT_POWER,target.power+M.POWER_ZONE);
+ marker.style.left=pct(lo)+'%';marker.style.width=pct(hi-lo)+'%';
+ const on=G.power>=lo-1e-8&&G.power<=hi+1e-8;
+ meter.classList.toggle('on-target',on);
+ label.textContent=(on?'✓ ':'')+(target.holed?'Ideal ':'Best reach ')+Math.round(target.power*100)+'%';
+ meter.setAttribute('aria-valuetext',Math.round(G.power*100)+'%; '+label.textContent);
 }
 function renderPlay(){
  if(!G)return;const pin=M.pinOf(G.hole);
@@ -106,9 +138,9 @@ function renderPlay(){
  $('.gf-you-dist').textContent=y.holed?'holed':currentDist(y)+' yd to pin';
  $('.gf-rival-dist').textContent=r.holed?'holed':currentDist(r)+' yd to pin';
  $('.gf-turn').textContent=(G.shootout?'SHOOTOUT · ':'')+({aim:'your shot',needle:'time your shot',flight:'ball rolling…',handoff:'shot complete',rival:'rival shot',finished:'hole complete'}[G.phase]||'');
- $('.gf-power-fill').style.width=(G.power/1.15*100)+'%';
+ renderPowerGuide();
  $('.gf-clubs').innerHTML=M.CLUB_TYPES.map(c=>`<button class="gf-btn ${G.club===c.id?'on':''}" data-clubpick="${c.id}">${c.icon} ${c.name} ${Math.round(M.clubStats(save,c.id).carry)}y</button>`).join('');
- panel.querySelectorAll('[data-clubpick]').forEach(b=>b.onclick=()=>{if(canAim()){G.club=b.dataset.clubpick;renderPlay()}});
+ panel.querySelectorAll('[data-clubpick]').forEach(b=>b.onclick=()=>{if(canAim()){G.club=b.dataset.clubpick;G.power=M.clamp(G.power,M.minShotPower(G.club),M.MAX_SHOT_POWER);renderPlay()}});
  const spins=[['◀ side',-1,0],['backspin',0,1],['none',0,0],['topspin',0,-1],['side ▶',1,0]];
  $('.gf-spin').innerHTML='<span>Spin:</span>'+spins.map(([label,x,y],i)=>`<button class="gf-btn ${G.spin.x===x&&G.spin.y===y?'on':''}" data-spin="${i}">${label}</button>`).join('');
  panel.querySelectorAll('[data-spin]').forEach(b=>b.onclick=()=>{if(!canAim())return;const [,x,y]=spins[+b.dataset.spin];G.spin={x,y};renderPlay()});
@@ -327,7 +359,7 @@ function startNeedle(){
   if(n.t0===null)n.t0=t;
   n.pos=M.needlePosition(t-n.t0);el.style.left=(n.pos*100)+'%';anim=requestAnimationFrame(step);
  };
- anim=requestAnimationFrame(step);renderPlay();status('Stop the needle in the white ring!');
+ anim=requestAnimationFrame(step);renderPlay();status('Stop the needle in the green timing zone!');
 }
 function stopNeedle(){
  if(!G||G.phase!=='needle'||!needle)return;
@@ -355,7 +387,7 @@ canvas.addEventListener('pointerdown',e=>{if(G?.phase==='needle'){stopNeedle();r
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,curX:e.clientX,curY:e.clientY,power:G.power,aim:G.aim};canvas.setPointerCapture(e.pointerId);safeDraw()});
 canvas.addEventListener('pointermove',e=>{if(!canAim()||drag?.id!==e.pointerId)return;drag.curX=e.clientX;drag.curY=e.clientY;
  const rect=canvas.getBoundingClientRect(),sx=canvas.width/rect.width,sy=canvas.height/rect.height;
- const shot=M.pullToShot((e.clientX-drag.x)*sx,(e.clientY-drag.y)*sy,drag.power,drag.aim);
+ const shot=M.pullToShot((e.clientX-drag.x)*sx,(e.clientY-drag.y)*sy,drag.power,drag.aim,G.club);
  G.power=shot.power;G.aim=shot.aim;renderPlay()});
 canvas.addEventListener('pointerup',e=>{if(canAim()&&drag?.id===e.pointerId){const pulled=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);drag=null;
  if(pulled<14){status('Pull the ball back further, then release.');safeDraw();return}startNeedle()}});
@@ -365,8 +397,8 @@ panel.addEventListener('keydown',e=>{if(!G||$('.gf-play').hidden||panel.classLis
  if(!canAim())return;
  if(e.code==='ArrowLeft')G.aim=M.clamp(G.aim-.015,-.35,.35);
  else if(e.code==='ArrowRight')G.aim=M.clamp(G.aim+.015,-.35,.35);
- else if(e.code==='ArrowUp')G.power=M.clamp(G.power+.04,.08,1.15);
- else if(e.code==='ArrowDown')G.power=M.clamp(G.power-.04,.08,1.15);
+ else if(e.code==='ArrowUp')G.power=M.clamp(G.power+.01,M.minShotPower(G.club),M.MAX_SHOT_POWER);
+ else if(e.code==='ArrowDown')G.power=M.clamp(G.power-.01,M.minShotPower(G.club),M.MAX_SHOT_POWER);
  else return;e.preventDefault();renderPlay()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G?.phase==='needle'){cancelNeedle();G.phase='aim';renderPlay();status('Swing paused — press SWING when ready.');}if(document.hidden&&drag){drag=null;if(G)safeDraw();}});
 soundLabels();

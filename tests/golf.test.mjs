@@ -196,3 +196,39 @@ test('a capped ball is not a completed score; shootout does not increment origin
  const tied=M.settleMatch(s,tour,{winner:'you',you:{strokes:3,holed:true},rival:{strokes:3,holed:true},shootout:{you:1,rival:3}},h);
  assert.equal(tied.save.stats.best,3);assert.equal(tied.save.stats.birdies,1);assert.equal(tied.save.stats.matches,1);assert.equal(tied.save.stats.closest,1);
 });
+
+test('dynamic power target follows distance, club, spin, lie and wind with actual landing and roll',()=>{
+ const hole=M.HOLES[0],pin=M.pinOf(hole),save=M.defaultSave();
+ const params={hole,from:{x:pin.x-65,y:pin.y},club:'wedge',save,aim:0,wind:{x:0,y:0},spin:{x:0,y:0}};
+ const target=M.idealPower(params);
+ assert.ok(target.available&&target.holed);
+ assert.ok(M.simulateShot({...params,power:target.power,timing:0}).holed);
+ const near=M.idealPower({...params,from:{x:pin.x-35,y:pin.y}});
+ assert.ok(near.power<target.power-.2);
+ assert.ok(M.idealPower({...params,club:'iron'}).power<target.power);
+ assert.ok(M.idealPower({...params,spin:{x:0,y:1}}).power>target.power);
+ assert.ok(M.idealPower({...params,wind:{x:15,y:0}}).power<target.power);
+ const long=M.idealPower({...params,from:{x:0,y:0},club:'driver'});
+ assert.ok(long.power<=1&&!long.holed);
+ const short={...params,from:{x:pin.x-1.4,y:pin.y},club:'putter'};
+ const putt=M.idealPower(short);assert.ok(putt.power<.08&&putt.holed);
+ assert.ok(M.pullToShot(0,-100,.1,0,'putter').power<.08);
+ const upgraded=M.normaliseSave({equipment:{shoes:3},clubs:{wedge:4},equippedClubs:{wedge:4}});
+ assert.ok(M.idealPower({...params,save:upgraded}).power<target.power);
+ const lie={...params,from:{x:205,y:-24},club:'iron'};
+ assert.equal(M.surfaceAt(hole,lie.from),'bunker');
+ const best=M.idealPower(lie);assert.ok(best.available);
+ assert.equal(M.simulateShot({...lie,power:best.power,timing:0}).penalty,0);
+});
+test('power guide avoids water and timing target is independent of selected power',()=>{
+ const hole=M.HOLES[2],params={hole,from:{x:60,y:-8},club:'iron',save:M.defaultSave(),wind:{x:0,y:0},spin:{x:0,y:0}};
+ const target=M.idealPower(params);assert.ok(target.available);
+ assert.equal(M.simulateShot({...params,power:target.power,timing:0}).penalty,0);
+ for(const power of [.1,.5,1,1.15]){
+  assert.equal(M.timingGrade((.5-.5)*2,power),'PERFECT');
+  assert.equal(M.timingGrade((.539-.5)*2,power),'PERFECT');
+  assert.notEqual(M.timingGrade((.541-.5)*2,power),'PERFECT');
+ }
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ for(const part of ['gf-power-target','gf-timing-panel','M.idealPower','needle.pos-.5','M.minShotPower(G.club)'])assert.ok(ui.includes(part),part);
+});
