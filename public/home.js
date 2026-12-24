@@ -5,8 +5,12 @@ const asset = name => { const u = new URL(name, import.meta.url); u.search = new
 const { GAMES, CATEGORIES, HOME_SAVE_KEY, SOUND_KEY, hubState, filterGames, normaliseHome } =
   await import(asset('home-model.mjs'));
 
-const css = document.createElement('link');
-css.rel = 'stylesheet'; css.href = asset('home.css'); document.head.appendChild(css);
+// home.css is linked render-blocking from index.html so the hub is styled
+// on first paint; only inject it if that link is missing (older cached HTML).
+if (!document.querySelector('link[href*="home.css"]')) {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet'; css.href = asset('home.css'); document.head.appendChild(css);
+}
 
 const home = document.querySelector('#home');
 const grid = home?.querySelector('.games');
@@ -166,4 +170,21 @@ if (home && grid) {
   // each card as it lands without touching its own wiring.
   decorateAll();
   new MutationObserver(decorateAll).observe(grid, { childList: true });
+
+  // No-FOUC reveal: index.html shows a branded boot screen and keeps #home
+  // hidden until every game module has replaced its COMING SOON placeholder,
+  // every card is decorated, and the hero car art has landed — so the first
+  // thing Jonny sees is the finished hub, never the old/placeholder page.
+  // The head fallback timer reveals anyway after 5s if a module fails.
+  const bootTimer = setInterval(() => {
+    const cards = grid.querySelectorAll(':scope > .card');
+    const ready = cards.length === state.games.length
+      && !grid.querySelector('.soon')
+      && [...cards].every(c => c.dataset.hubGame)
+      && document.getElementById('heroCar')?.firstElementChild;
+    if (!ready) return;
+    clearInterval(bootTimer);
+    document.documentElement.classList.add('hub-ready');
+    document.getElementById('hub-boot')?.remove();
+  }, 80);
 }
