@@ -216,10 +216,18 @@ export function pullToShot(dx,dy,basePower=.8,baseAim=0){
   // Dragging the ball down builds power; pulling left slingshots aim right.
   return {power:clamp(basePower+dy/230,.08,1.15),aim:clamp(baseAim-dx/850,-.35,.35)};
 }
-export function cameraFor(from,target){
+export function cameraFor(from,target,back=9){
   const dx=target.x-from.x,dy=target.y-from.y,len=Math.hypot(dx,dy)||1;
   const fx=dx/len,fy=dy/len;
-  return {x:from.x-fx*9,y:from.y-fy*9,fx,fy,rx:-fy,ry:fx,targetDist:len};
+  return {x:from.x-fx*back,y:from.y-fy*back,fx,fy,rx:-fy,ry:fx,targetDist:len,back};
+}
+// Chase camera pulls further back as the ball climbs, so a full-power driver
+// apex stays in frame instead of vanishing off the top (Jonny, 24 Dec: first
+// hole fine, then the ball disappeared). Ball is centred laterally by
+// construction; height framing is what this guarantees.
+export function flightCameraFor(ball,target){
+  const back=clamp(20+(ball.h||0)*.85,20,50);
+  return cameraFor(ball,target,back);
 }
 export function projectPoint(cam,p,width=1100,height=640,h=0){
   const dx=p.x-cam.x,dy=p.y-cam.y;

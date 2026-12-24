@@ -131,3 +131,33 @@ test('regression: fairway fills frame and chase-camera ball stays on screen',()=
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  for(const s of ['watchdog','finished','clearTimeout(watchdog)'])assert.ok(ui.includes(s),s);
 });
+
+test('regression: ball visible every shot of every hole, incl. driver apex',()=>{
+ // Jonny 24 Dec: first hole good, then ball disappeared. Old chase camera sat
+ // 9yd behind the ball, so a full-power driver apex projected to y=-4.
+ const save=M.defaultSave();
+ for(const hole of M.HOLES){
+  // Tee shot with every club at max power, then follow-up shots from where
+  // a skilled player actually lands, hole after hole.
+  for(const club of ['driver','wood','iron','wedge']){
+   const r=M.simulateShot({hole,from:{x:0,y:0},power:1.15,timing:.3,club,save,wind:{x:4,y:3},spin:{x:0,y:0}});
+   for(const pt of r.path){const cam=M.flightCameraFor(pt,M.pinOf(hole));const p=M.projectPoint(cam,pt,1100,640,pt.h);
+    assert.ok(p&&p.x>40&&p.x<1060&&p.y>30&&p.y<620,`${hole.name} ${club} ball on screen ${p&&Math.round(p.x)},${p&&Math.round(p.y)}`)}
+  }
+  let pos={x:0,y:0};
+  for(let shot=0;shot<6;shot++){
+   const pin=M.pinOf(hole),d=Math.hypot(pin.x-pos.x,pin.y-pos.y);
+   const club=M.recommendClub(save,d,M.surfaceAt(hole,pos)==='green');
+   const r=M.simulateShot({hole,from:pos,power:M.clamp(d/(M.clubStats(save,club).carry*1.1),.12,1),timing:.1,club,save,wind:{x:0,y:0},spin:{x:0,y:.4}});
+   assert.ok(Number.isFinite(r.end.x)&&Number.isFinite(r.end.y),'finite landing');
+   for(const pt of r.path){const cam=M.flightCameraFor(pt,pin);const p=M.projectPoint(cam,pt,1100,640,pt.h);
+    assert.ok(p&&p.y>30&&p.y<620,`${hole.name} shot ${shot+1} visible`)}
+   pos=r.end;if(r.holed)break;
+  }
+ }
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ // Stale flight state must be cleared on new match / menu / home, and timers
+ // from a previous hole must not fire into the next one.
+ for(const s of ['resetTransient','flightCameraFor','ballTrail','matchSeq','G.id===id'])assert.ok(ui.includes(s),s);
+ assert.ok((ui.match(/resetTransient\(\)/g)||[]).length>=4,'reset on start/menu/home');
+});
