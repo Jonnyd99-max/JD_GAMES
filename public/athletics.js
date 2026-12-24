@@ -11,7 +11,7 @@ panel.innerHTML=`<div class="at-wrap"><header><button class="at-btn" data-at="ho
 <div class="at-menu"><div class="at-record"></div><div class="at-menu-content"></div></div>
 <div class="at-play" hidden><div class="at-hud"><button class="at-btn" data-at="menu">‹ EVENTS</button><span class="at-event-name"></span><span class="at-clock">0.00s</span><button class="at-btn at-mute" data-at="sound"></button></div>
 <p class="at-status" role="status" aria-live="polite"></p>
-<div class="at-stage"><canvas width="1100" height="560" tabindex="0" aria-label="Athletics stadium. Alternate left and right buttons or arrow keys to run. Space is the action button."></canvas>
+<div class="at-stage"><canvas class="at-gl" width="1100" height="560" aria-hidden="true"></canvas><canvas class="at-2d" width="1100" height="560" tabindex="0" aria-label="Athletics stadium. Alternate left and right buttons or arrow keys to run. Space is the action button."></canvas>
 <div class="at-overlay" hidden><div class="at-modal"></div></div></div>
 <div class="at-hud"><span>SPEED <b class="at-speed">0.0</b> m/s</span><span class="at-angle-wrap" hidden>ANGLE <b class="at-angle">0°</b></span><span>DIST <b class="at-dist">0</b>m</span><span>REACTION <b class="at-reaction">—</b></span></div>
 <div class="at-meter speed"><i class="at-speed-fill" style="width:0%"></i></div>
@@ -19,7 +19,19 @@ panel.innerHTML=`<div class="at-wrap"><header><button class="at-btn" data-at="ho
 <div class="at-controls"><button data-at="left" aria-label="Left leg">◀ L</button><button class="at-action" data-at="action">ACTION</button><button data-at="right" aria-label="Right leg">R ▶</button></div>
 <p class="at-note">Alternate L / R (or ← → / Z X) — mashing one button barely moves you. ACTION = Space: jump hurdles, hold & release for long jump / javelin angle.</p></div></div>`;
 document.body.appendChild(panel);
-const $=s=>panel.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
+const $=s=>panel.querySelector(s),canvas=$('.at-2d'),ctx=canvas.getContext('2d'),glCanvas=$('.at-gl');
+// 3D stadium (Three.js, bowling vendor) lazy-loads on first event; the 2D
+// canvas stays as countdown overlay and full fallback if WebGL fails.
+let renderer3d=null,renderer3dState='idle';
+function ensure3d(){
+ if(renderer3dState!=='idle')return;renderer3dState='loading';
+ import(asset('athletics-renderer.mjs')).then(mod=>{
+  try{renderer3d=new mod.AthleticsRenderer(glCanvas,()=>{
+    renderer3d=null;renderer3dState='failed';panel.querySelector('.at-stage').classList.remove('gl-on');draw()});
+   renderer3dState='ready';panel.querySelector('.at-stage').classList.add('gl-on');draw();
+  }catch{renderer3d=null;renderer3dState='failed'}
+ }).catch(()=>{renderer3dState='failed'});
+}
 const card=document.createElement('button');card.className='card play at-card-home';card.id='athletics-card';
 card.innerHTML=`<div style="font-size:74px;line-height:145px;text-align:center">🏃</div><small>11 / TRACK & FIELD</small><h2>JD ATHLETICS</h2><p>L/R MASH • 5 EVENTS • TOURNAMENT</p><strong>PLAY NOW →</strong>`;
 const slot=document.getElementById('athletics-slot');if(slot)slot.replaceWith(card);else document.querySelector('.games')?.appendChild(card);
@@ -70,7 +82,7 @@ function renderMenu(){
  soundLabels();
 }
 function startEvent(eventId,tournament){
- clearTimers();
+ clearTimers();ensure3d();
  const ev=M.eventById(eventId),attrs=M.attributes(save);
  const rng=M.mulberry((Math.random()*1e9)|0);
  const seq=M.startSequence();
@@ -276,8 +288,62 @@ function drawRunner(x,y,scale,kit,phase,opts={}){
   ctx.fillStyle='#111827';ctx.font='900 9px Arial';ctx.textAlign='center';ctx.fillText(opts.bib,shX+.5,shY+15);ctx.textAlign='left'}
  ctx.restore();
 }
+function draw3dOverlay(ev,now){
+ const W=canvas.width,H=canvas.height;
+ ctx.clearRect(0,0,W,H);
+ const big=(text,color,sub='')=>{
+  ctx.fillStyle='rgba(2,8,18,.42)';ctx.fillRect(0,H*.3,W,H*.24);
+  ctx.textAlign='center';ctx.font='1000 74px Arial';
+  ctx.lineWidth=10;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(text,W/2,H*.3+82);
+  ctx.fillStyle=color;ctx.fillText(text,W/2,H*.3+82);
+  if(sub){ctx.font='800 22px Arial';ctx.fillStyle='#fff';ctx.fillText(sub,W/2,H*.3+116)}
+  ctx.textAlign='left'};
+ if(G?.phase==='marks')big('ON YOUR MARKS','#fff','Wait for the gun…');
+ else if(G?.phase==='set')big('SET…','#ffd166','Hold… hold…');
+ else if(G?.phase==='resetting')big('FALSE START!','#ef4444','Back to the blocks');
+ else if(G?.phase==='running'&&M.needsStartSequence(ev)&&now-G.goAt<650)big('GO!','#4ade80',G.reaction!=null?'Reaction '+M.formatReaction(G.reaction):'');
+ else if(G?.phase==='photo'){
+  if(now-G.photoAt<160){ctx.fillStyle='rgba(255,255,240,.75)';ctx.fillRect(0,0,W,H)}
+  big('📸 PHOTO FINISH','#ffd166',M.formatResult(ev.id,G.photoValue)+' · Reaction '+M.formatReaction(G.reaction));
+ }
+ if(G?.phase==='angle'){
+  const win=M.angleWindow(G.attrs);
+  ctx.textAlign='center';ctx.font='900 30px Arial';
+  ctx.lineWidth=7;ctx.strokeStyle='rgba(0,0,0,.8)';
+  const txt='RELEASE '+win.lo.toFixed(0)+'–'+win.hi.toFixed(0)+'° · now '+G.angle.toFixed(0)+'°';
+  ctx.strokeText(txt,W/2,64);ctx.fillStyle='#4ade80';ctx.fillText(txt,W/2,64);ctx.textAlign='left';
+ }
+}
 function draw(){
  const W=canvas.width,H=canvas.height,ev=G?.ev||M.EVENTS[0],r=G?.runner,now=performance.now();
+ if(renderer3d&&G&&r){
+  const t=G.goAt?(now-G.goAt)/1000:0;
+  const rivals=G.rivalResults.map(x=>{
+   let pos=0;
+   if(ev.type==='race'){
+    if(G.phase==='photo')pos=M.rivalPositionAt(ev.id,x.value,G.photoValue,x.rival);
+    else if(G.goAt)pos=M.rivalPositionAt(ev.id,x.value,t,x.rival);
+   }
+   const air=!!(ev.hurdles&&M.rivalAirborne(pos,ev.hurdles));
+   const h=air?ev.hurdles.find(hh=>pos<=hh+1.7):null;
+   return{pos,color:x.rival.color,air,airT:h==null?0:(pos-(h-2.4))/4.1,speed:8};
+  });
+  const kit=['#ff5317','#f97316','#dc2626','#f59e0b'][save.kit.vest];
+  const shoe=['#f8fafc','#38bdf8','#a78bfa','#ffd700'][save.kit.spikes];
+  const glove=save.kit.gloves?['','#38bdf8','#a78bfa','#ffd700'][save.kit.gloves]:null;
+  const headband=['#f8fafc','#38bdf8','#a78bfa','#ffd700'][save.kit.headband];
+  try{
+   renderer3d.frame({ev,phase:G.phase,
+    player:{pos:r.pos,speed:r.speed,airborne:G.airborneUntil>r.pos,kit,shoe,glove,headband},
+    rivals,fallen:G.fallen,flight:G.flight,angle:G.angle,
+    clockText:['marks','set','resetting'].includes(G.phase)
+     ?(G.phase==='marks'?'ON YOUR MARKS':G.phase==='set'?'SET…':'FALSE START')
+     :(G.goAt?((now-G.goAt)/1000).toFixed(2)+'s':'0.00s'),
+    scoreSub:ev.icon+' '+ev.name.toUpperCase()+(G.tournament?' · TOURNAMENT '+(G.tournament.index+1)+'/5':'')});
+   draw3dOverlay(ev,now);return;
+  }catch{renderer3d=null;renderer3dState='failed';
+   panel.querySelector('.at-stage').classList.remove('gl-on')}
+ }
  const startPhase=G&&(G.phase==='marks'||G.phase==='set'||G.phase==='resetting');
  const cam=r?(startPhase?-7:Math.max(-7,r.pos-14)):0,pxPerM=ev.id==='400m'?15:22;
  const X=m=>(m-cam)*pxPerM+40;
