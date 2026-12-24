@@ -34,3 +34,15 @@
 .at-controls .at-action{background:linear-gradient(180deg,#7c2d12,#431407);border-color:#ff7848;font-size:22px}
 .at-note{color:#8e98a6}
 @media(max-width:640px){.at-controls button{padding:34px 4px;font-size:26px}.at-status{font-size:16px}}
+.at-attr p{color:#aeb9c6;font-size:13px;margin:8px 0 0;line-height:1.45}
+.at-attr-max{color:#8e98a6;font-size:14px}
+.at-projection{background:#121820;border:1px solid #ffd16655;border-radius:14px;padding:14px 16px;margin:12px 0}
+.at-projection div{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:8px;color:#aeb9c6}
+.at-projection b{color:#ffd166}
+.at-pips{color:#ffd166;font-size:14px;letter-spacing:2px;vertical-align:middle}
+.at-kit-bar{display:block;position:relative;height:10px;background:#222;border-radius:5px;margin:10px 0;overflow:hidden}
+.at-kit-bar em{display:block;height:100%;background:linear-gradient(90deg,#ff5317,#ffd166)}
+.at-kit-bar u{position:absolute;top:0;height:100%;background:repeating-linear-gradient(45deg,#4ade80 0 5px,#22c55e88 5px 10px)}
+.at-kit-next{color:#f5f0e8!important}
+.at-kit-line{color:#4ade80!important;font-size:14px;line-height:1.45}
+.at-kit-card .at-btn{margin-top:10px;width:100%}

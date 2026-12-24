@@ -150,7 +150,7 @@ test('event inspection: field events self-start, rivals hurdle, fairness',()=>{
  assert.match(ui,/phase:field\?'running':'marks'/);
  assert.match(ui,/Hurdles in EVERY lane/);
  assert.match(ui,/rivalAirborne/);
- assert.match(ui,/ANGLE_WINDOW/);
+ assert.match(ui,/angleWindow/);
  // Rival airborne over each hurdle, grounded between them.
  const hs=M.eventById('hurdles').hurdles;
  for(const h of hs){assert.ok(M.rivalAirborne(h-.5,hs));assert.ok(M.rivalAirborne(h+.8,hs))}
@@ -162,4 +162,55 @@ test('event inspection: field events self-start, rivals hurdle, fairness',()=>{
  const r=M.createRunner();r.speed=7;r.stamina=40;
  for(let i=0;i<200;i++)M.stepRunner(r,.01,M.eventById('400m'));
  assert.ok(r.stamina>40,r.stamina);
+});
+
+test('kit impact: every tier is felt, quantified base vs max per event',()=>{
+ const base={speed:10,stamina:10,power:10,focus:10};
+ const max={speed:20,stamina:20,power:20,focus:20};
+ const b=M.kitProjection(base),m=M.kitProjection(max);
+ // Whole kit, identical inputs: clearly faster/further everywhere.
+ assert.ok(b.sprint100-m.sprint100>.55,`${b.sprint100} -> ${m.sprint100}`);
+ assert.ok(b.hurdles-m.hurdles>.7);
+ assert.ok(b.run400-m.run400>1.4);
+ assert.ok(m.longJump-b.longJump>.6);
+ assert.ok(m.javelin-b.javelin>6);
+ // Each slot alone, first tier already noticeable in its own event.
+ const tier1=attr=>M.kitProjection({...base,[attr]:13});
+ assert.ok(b.sprint100-tier1('speed').sprint100>.15,'spikes tier 1');
+ assert.ok(b.run400-tier1('stamina').run400>.3,'vest tier 1');
+ assert.ok(tier1('power').longJump-b.longJump>.15,'gloves tier 1 jump');
+ assert.ok(tier1('power').javelin-b.javelin>1.5,'gloves tier 1 javelin');
+ assert.ok(tier1('focus').effects.hurdleWindow>b.effects.hurdleWindow+.25,'headband tier 1 window');
+ // Monotonic: every attribute step helps its headline number.
+ for(const [attr,key,lower] of [['speed','sprint100',true],['stamina','run400',true],['power','longJump',false],['focus','hurdles',true]]){
+  let prev=null;
+  for(const v of [10,13,16,20]){const p=M.kitProjection({...base,[attr]:v})[key];
+   if(prev!=null)assert.ok(lower?p<prev:p>prev,`${attr} ${v}`);prev=p}
+ }
+ // Quantified effects: windows, drain, recovery, retention all move.
+ const bf=M.kitEffects(base),mf=M.kitEffects(max);
+ assert.equal(bf.angleWindowWidth,10);assert.equal(mf.angleWindowWidth,19);
+ assert.ok(mf.angleSweep<bf.angleSweep-9);
+ assert.ok(mf.staminaDrain<.7&&mf.staminaRecovery>bf.staminaRecovery+1.8);
+ assert.ok(mf.hurdleWindow>bf.hurdleWindow+1);
+ assert.ok(mf.hurdleCleanFactor>.97&&mf.hurdleClipFactor>bf.hurdleClipFactor+.1);
+ assert.ok(mf.topSpeed>bf.topSpeed+.55&&mf.firstTapBoost>bf.firstTapBoost+.3);
+ assert.deepEqual(M.angleWindow(max),{lo:33.5,hi:52.5,ideal:43});
+ // Kit cannot rescue same-button spam.
+ assert.ok(M.simulateRun('100m',same,.07,max,null,{reaction:.18}).time>18);
+ // Shop preview: honest before/after, correct incremental delta.
+ const save=M.normaliseSave(null);
+ for(const k of M.KIT){const pv=M.kitPreview(save,k.slot);
+  assert.equal(pv.attrFrom,10);assert.equal(pv.attrTo,13);assert.equal(pv.attrDelta,3);
+  assert.equal(pv.lines.length,2);assert.match(pv.lines.join(' '),/→/)}
+ save.kit.spikes=1;const pv2=M.kitPreview(save,'spikes');
+ assert.equal(pv2.attrFrom,13);assert.equal(pv2.attrTo,16);assert.equal(pv2.attrDelta,3);
+ save.kit.spikes=3;assert.equal(M.kitPreview(save,'spikes'),null);
+ // UI: attribute bars /20, projection panel, before/after shop lines,
+ // dynamic angle window + hurdle factors + kit colours on the runner.
+ const ui=read('athletics.js');
+ for(const needle of [/kitProjection/,/kitPreview/,/With your current kit/,/at-kit-bar/,/at-pips/,
+   /angleWindow\(G\.attrs\)/,/hurdleCleanFactor/,/hurdleClipFactor/,/angleSweep/,/glove,headband/])
+  assert.match(ui,needle);
+ assert.match(read('athletics.css'),/at-kit-line/);
 });
