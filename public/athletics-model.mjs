@@ -12,6 +12,15 @@ export const EVENTS=[
  {id:'400m',name:'400m',icon:'🔥',type:'race',distance:400,unit:'s',lower:true,stamina:true,desc:'Pace it: flat out early and your legs die. Save some for the finish.'},
 ];
 export const eventById=id=>EVENTS.find(e=>e.id===id)||EVENTS[0];
+// Field events are self-started run-ups: no starter's orders, no gun,
+// no reaction time and no false starts. Only races use the countdown.
+export const isFieldEvent=ev=>ev?.type==='jump'||ev?.type==='throw';
+export const needsStartSequence=ev=>ev?.type==='race';
+// A rival is airborne over a hurdle from take-off to landing.
+export function rivalAirborne(pos,hurdles=[]){
+ return hurdles.some(h=>pos>=h-2.4&&pos<=h+1.7);
+}
+export const ANGLE_WINDOW={lo:38,hi:48,ideal:43};
 
 // Rival target performances (best rival ~ strong club level).
 export const RIVALS=[
@@ -71,7 +80,9 @@ export function tap(runner,side,now){
  runner.alternations++;
  // Rhythm window: alternating every 70–220ms is ideal; focus widens it.
  const lo=.07,hi=.22+runner.attrs.focus*.004;
- const rhythm=dt<lo?.45:dt<=hi?1:Math.max(.35,1-(dt-hi)*1.6);
+ // Sub-70ms alternation is scaled down hard: inhuman/scripted tap rates
+ // gain no more than fast human tapping.
+ const rhythm=dt<lo?.45*(dt/lo):dt<=hi?1:Math.max(.35,1-(dt-hi)*1.6);
  // Drive phase: strong early strides out of the blocks, fading as speed
  // builds. Without this the player needs ~3s to reach pace while rivals
  // (drawn from their finish time) appear to jet away instantly.
@@ -87,7 +98,8 @@ export function stepRunner(runner,dt,event){
  // Stamina: 400m drains hard above cruising speed, recovers slightly below.
  if(event?.stamina){
   const over=Math.max(0,runner.speed-9.0);const drain=(over*.55+over*over*.75)*(1.15-runner.attrs.stamina*.012);
-  runner.stamina=clamp(runner.stamina-drain*dt,0,100);
+  const recover=runner.speed<8.2?2.2:0; // easing off genuinely recovers legs
+  runner.stamina=clamp(runner.stamina+(recover-drain)*dt,0,100);
  }
  const staminaCap=event?.stamina?(runner.stamina<22?8.0+runner.stamina*.08:9.5+runner.stamina*.07):99;
  const cap=Math.min(maxSpeed,staminaCap);
