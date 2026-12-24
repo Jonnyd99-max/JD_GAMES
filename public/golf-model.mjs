@@ -147,28 +147,56 @@ export function aiShot({hole,from,skill=.5,wind,rng=Math.random,save}) {
   const spin={x:(rng()*2-1)*.4,y:dist<130?.45:0};
   return {club,aim,power,timing,spin,result:simulateShot({hole,from,aim,power,timing,club,save:fakeSave,wind,spin})};
 }
+// The UI and offline simulations use the same turn/cap/score rules.
+export const STROKE_CAP=8;
+export const sideDone=s=>s.holed||s.strokes>=STROKE_CAP;
+export function nextTurn(hole,you,rival,last='rival'){
+  const yd=sideDone(you),rd=sideDone(rival);
+  if(yd&&rd)return null;
+  if(yd)return 'rival';
+  if(rd)return 'you';
+  // Both must tee off once before the distance rule (including a water penalty).
+  if(!you.strokes)return 'you';
+  if(!rival.strokes)return 'rival';
+  const pin=pinOf(hole),dy=Math.hypot(you.pos.x-pin.x,you.pos.y-pin.y),
+    dr=Math.hypot(rival.pos.x-pin.x,rival.pos.y-pin.y);
+  return Math.abs(dy-dr)<=.001?(last==='you'?'rival':'you'):dy>dr?'you':'rival';
+}
+export function holeWinner(you,rival){
+  if(you.holed!==rival.holed)return you.holed?'you':'rival';
+  return you.strokes<rival.strokes?'you':you.strokes>rival.strokes?'rival':'tie';
+}
+// Flight sampling takes elapsed time instead of mixing independent clocks.
+// RAF timestamps can predate performance.now(); clamp both progress and index.
+export function flightFrame(result,elapsed,duration=1500){
+  const k=clamp(elapsed/duration,0,1);
+  if(k<.78&&result.path?.length){
+    const i=Math.min(result.path.length-1,Math.max(0,Math.floor(k/.78*(result.path.length-1))));
+    return {pos:{...result.path[i]},done:false};
+  }
+  const r=clamp((k-.78)/.22,0,1);
+  return {pos:{x:result.land.x+(result.end.x-result.land.x)*r,y:result.land.y+(result.end.y-result.land.y)*r,h:0},done:k>=1};
+}
+export function needlePosition(elapsed){
+  const k=(Math.max(0,Number.isFinite(elapsed)?elapsed:0)/1150)%2;
+  return k<1?k:2-k;
+}
 // Play a full 1v1 hole headlessly. playerPolicy(state)->shot params.
 export function playHole({hole,tour,seed=1,playerPolicy,save=defaultSave()}) {
   const rng=mulberry(seed);
   const windAngle=rng()*Math.PI*2, windSpeed=tour.wind*(0.4+rng()*0.9);
   const wind={x:Math.cos(windAngle)*windSpeed,y:Math.sin(windAngle)*windSpeed};
   const sides={you:{pos:{x:0,y:0},strokes:0,holed:false},rival:{pos:{x:0,y:0},strokes:0,holed:false}};
-  const pin=pinOf(hole); let guard=0;
-  while ((!sides.you.holed||!sides.rival.holed)&&guard++<40) {
-    // Furthest from pin plays next (both tee off: you first).
-    const dy=Math.hypot(sides.you.pos.x-pin.x,sides.you.pos.y-pin.y);
-    const dr=Math.hypot(sides.rival.pos.x-pin.x,sides.rival.pos.y-pin.y);
-    const turn=!sides.you.holed&&(sides.rival.holed||dy>=dr||sides.you.strokes===0&&sides.rival.strokes===0)?'you':'rival';
-    const s=sides[turn]; if(s.holed) continue;
-    if (s.strokes>=8) { s.holed=true; s.pos={...pin}; continue; }
+  let last='rival',turn;
+  while((turn=nextTurn(hole,sides.you,sides.rival,last))){
+    const s=sides[turn];
     let shot;
-    if (turn==='you') { const p=playerPolicy({hole,from:{...s.pos},wind,strokes:s.strokes,save}); shot=simulateShot({hole,from:s.pos,wind,save,...p}); }
+    if(turn==='you'){const p=playerPolicy({hole,from:{...s.pos},wind,strokes:s.strokes,save});shot=simulateShot({hole,from:s.pos,wind,save,...p});}
     else shot=aiShot({hole,from:s.pos,skill:tour.skill,wind,rng}).result;
-    s.strokes+=1+shot.penalty; s.pos=shot.end; s.holed=shot.holed;
+    s.strokes+=1+shot.penalty;s.pos=shot.end;s.holed=shot.holed;last=turn;
   }
-  let winner=sides.you.strokes<sides.rival.strokes?'you':sides.rival.strokes<sides.you.strokes?'rival':'tie';
-  let shootout=null;
-  if (winner==='tie') {
+  let winner=holeWinner(sides.you,sides.rival),shootout=null;
+  if(winner==='tie'){
     const tee={x:hole.length*.55,y:fairwayY(hole,hole.length*.55)};
     const p=playerPolicy({hole,from:{...tee},wind,strokes:0,save,shootout:true});
     const ys=simulateShot({hole,from:tee,wind,save,...p});
@@ -185,12 +213,12 @@ export function settleMatch(save,tour,result,hole) {
   let coins=0,trophies=0;
   if (result.winner==='you') { coins=tour.prize; trophies=tour.trophies; s.stats.wins++; s.tourWins[tour.id]++; }
   else { coins=Math.round(tour.entry*.25)+10; trophies=-Math.min(5,Math.round(tour.trophies/3)); s.stats.losses++; }
-  if (result.you.strokes===hole.par-1) { s.stats.birdies++; coins+=25; }
-  if (result.you.strokes<=hole.par-2&&result.you.strokes>1) { s.stats.eagles++; coins+=75; }
-  if (result.you.strokes===1) { s.stats.holeInOnes++; coins+=250; }
+  if (result.you.holed!==false&&result.you.strokes===hole.par-1) { s.stats.birdies++; coins+=25; }
+  if (result.you.holed!==false&&result.you.strokes<=hole.par-2&&result.you.strokes>1) { s.stats.eagles++; coins+=75; }
+  if (result.you.holed!==false&&result.you.strokes===1) { s.stats.holeInOnes++; coins+=250; }
   if (result.shootout) s.stats.closest++;
   s.coins+=coins; s.trophies=Math.max(0,s.trophies+trophies);
-  if (s.stats.best===null||result.you.strokes<s.stats.best) s.stats.best=result.you.strokes;
+  if (result.you.holed!==false&&(s.stats.best===null||result.you.strokes<s.stats.best)) s.stats.best=result.you.strokes;
   return {ok:true,save:s,coins,trophies,net:coins-tour.entry};
 }
 export function buyClub(save,typeId,tier) {
@@ -232,7 +260,7 @@ export function flightCameraFor(ball,target){
 export function projectPoint(cam,p,width=1100,height=640,h=0){
   const dx=p.x-cam.x,dy=p.y-cam.y;
   const depth=dx*cam.fx+dy*cam.fy, lateral=dx*cam.rx+dy*cam.ry;
-  if(!Number.isFinite(depth)||!Number.isFinite(lateral)||depth<1)return null;
+  if(!Number.isFinite(depth)||!Number.isFinite(lateral)||!Number.isFinite(h)||depth<1)return null;
   // True perspective ground plane: horizon at 34% height, near ground fills
   // the bottom of the frame (old linear y compressed the whole fairway into
   // a thin band at the horizon and sent the chase-camera ball off-screen).
