@@ -111,6 +111,9 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   assert.match(read('physics-v2.js'), /new URL\('home\.js',document\.currentScript\.src\)/);
   const home = read('home.js');
   assert.match(home, /MutationObserver/);
+  assert.match(home, /YOUR ARCADE · \$\{state\.games\.length\} GAMES/);
+  assert.match(home, /bowling: 'hub-art-bowling'/);
+  assert.match(html,/YOUR ARCADE · 12 GAMES/);
   assert.match(home, /card\?\.click\(\)/); // Continue reuses the card's own wiring
   // Hub only writes its own last-played key and the shared mute key.
   const writes = [...home.matchAll(/localStorage\.setItem\((\w+)/g)].map(m => m[1]);
@@ -121,6 +124,6 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   assert.match(css, /grid-template-columns:repeat\(4,1fr\)/);
   assert.match(css, /@media\(max-width:640px\)[\s\S]*repeat\(2,1fr\)/);
   for (const art of ['hub-art-drag', 'hub-art-flappy', 'hub-art-badge', 'hub-art-penalty',
-    'hub-art-pub', 'hub-art-darts', 'hub-art-pool', 'hub-art-chess'])
+    'hub-art-pub', 'hub-art-darts', 'hub-art-pool', 'hub-art-chess', 'hub-art-bowling'])
     assert.ok(css.includes(art), art);
 });
