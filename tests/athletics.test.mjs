@@ -119,3 +119,24 @@ test('priority fixes: false-start resetting phase ignores inputs, stale-safe',()
  assert.match(ui,/G\.attempt!==attempt/); // countdown + restart callbacks attempt-guarded
  assert.match(ui,/if\(!G\|\|G\.phase==='resetting'\|\|G\.phase==='done'\|\|G\.settled\)return;/);
 });
+
+test('fair start: rivals accelerate, good player start is competitive',()=>{
+ // Rivals have reaction delay + acceleration: nobody is metres clear at 1s.
+ for(const r of M.RIVALS){
+  const v=M.rivalResult('100m',r,()=>.5);
+  assert.equal(M.rivalPositionAt('100m',v,.1,r),0);
+  assert.ok(M.rivalPositionAt('100m',v,1,r)<4,M.rivalPositionAt('100m',v,1,r));
+  assert.ok(Math.abs(M.rivalPositionAt('100m',v,v,r)-100)<1e-9);
+  assert.ok(M.rivalPositionAt('100m',v,2,r)>M.rivalPositionAt('100m',v,1,r));
+ }
+ // Good reaction + alternating is in the medal fight, not left at the blocks.
+ const good=M.simulateRun('100m',alt,.11,undefined,null,{reaction:.18});
+ const steady=M.simulateRun('100m',alt,.14,undefined,null,{reaction:.25});
+ const best=M.rivalResult('100m',M.RIVALS[0],()=>.5);
+ assert.ok(good.time<best+.35,`${good.time} vs best ${best}`);
+ assert.ok(steady.time<11.6,steady.time);
+ // Reaction matters but does not decide everything; spam still hopeless.
+ assert.ok(M.simulateRun('100m',alt,.11,undefined,null,{reaction:.35}).time>good.time+.1);
+ assert.ok(M.simulateRun('100m',same,.07,undefined,null,{reaction:.18}).time>good.time*1.8);
+ assert.match(read('athletics.js'),/rivalPositionAt/);
+});
