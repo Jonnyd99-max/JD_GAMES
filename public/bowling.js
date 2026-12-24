@@ -1,14 +1,14 @@
 // JD Bowling — portrait-first interactive 3D ten-pin game.
 const asset=n=>{const u=new URL(n,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('bowling.css');document.head.appendChild(css);
-let M=null,Renderer=null,save=null,V=null,G=null,raf=null,drag=null,loading=false,openToken=0,last=null,acc=0,resizeObserver=null;
+let M=null,Renderer=null,save=null,V=null,G=null,raf=null,drag=null,loading=false,openToken=0,last=null,acc=0,resizeObserver=null,timingRaf=null;
 const panel=document.createElement('section');panel.id='bowling';panel.className='screen hide';
 panel.innerHTML=`<div class="bw-app"><header class="bw-header"><button class="bw-back" data-bw="home" aria-label="Back to JD Games">‹</button><b><i>JD</i> BOWLING</b><span class="bw-coins">◉ 500</span></header>
 <div class="bw-stage"><canvas tabindex="0" aria-label="3D bowling lane. Swipe up to bowl, or use the aim, spin, power sliders and Bowl button."></canvas>
 <div class="bw-top-ui"><div class="bw-scorecard"><div><small>FRAME</small><b class="bw-frame">1 / 10</b><small class="bw-ballno">BALL 1</small></div><div><small>YOU</small><b class="bw-you">0</b></div><div><small>RIVAL</small><b class="bw-rival">0</b></div><div class="bw-pinmap" aria-label="Standing pins"></div></div><div class="bw-frames" aria-label="Ten-frame scorecard"></div></div>
 <div class="bw-status" role="status" aria-live="polite"></div>
-<div class="bw-hint"><span>⌃</span><b>SWIPE TO BOWL</b><small>Swipe straight or angle your shot</small></div>
-<div class="bw-controls"><div class="bw-sliders"><label>AIM <output class="bw-aim-val">CENTER</output><input type="range" class="bw-aim" min="-100" max="100" value="0" step="1" aria-label="Starting position"></label><label>SPIN <output class="bw-spin-val">0</output><input type="range" class="bw-spin" min="-100" max="100" value="0" step="1" aria-label="Hook spin"></label><label>POWER <output class="bw-power-val">78%</output><input type="range" class="bw-power" min="20" max="100" value="78" step="1" aria-label="Bowling power"></label></div><div class="bw-control-row"><button class="bw-btn secondary" data-bw="new">NEW GAME</button><button class="bw-btn primary" data-bw="bowl">BOWL ›</button></div></div>
+<div class="bw-hint"><span>⌃</span><b>SWIPE TO BOWL</b><small>Then tap RELEASE in the green</small></div>
+<div class="bw-controls"><div class="bw-timing" hidden><small>RELEASE TIMING</small><div class="bw-timing-track"><i class="bw-timing-zone"></i><i class="bw-timing-needle"></i></div></div><div class="bw-sliders"><label>AIM <output class="bw-aim-val">CENTER</output><input type="range" class="bw-aim" min="-100" max="100" value="0" step="1" aria-label="Starting position"></label><label>SPIN <output class="bw-spin-val">R 50</output><input type="range" class="bw-spin" min="-100" max="100" value="50" step="1" aria-label="Hook spin"></label><label>POWER <output class="bw-power-val">90%</output><input type="range" class="bw-power" min="20" max="100" value="90" step="1" aria-label="Bowling power"></label></div><div class="bw-control-row"><button class="bw-btn secondary" data-bw="new">NEW GAME</button><button class="bw-btn primary" data-bw="bowl">BOWL ›</button></div></div>
 <div class="bw-overlay" hidden><div class="bw-modal"><p class="bw-kicker">JD BOWLING</p><h2 class="bw-result-title"></h2><p class="bw-result-text"></p><div class="bw-result-extra"></div><button class="bw-btn primary" data-bw="next">NEXT BALL ›</button><button class="bw-btn secondary" data-bw="home">JD GAMES</button></div></div></div>
 </div>`;
 document.body.appendChild(panel);
@@ -19,7 +19,7 @@ const slot=document.getElementById('bowling-slot');if(slot)slot.replaceWith(card
 const status=t=>$('.bw-status').textContent=t;
 function saveRead(){try{return M.normaliseSave(JSON.parse(localStorage.getItem(M.SAVE_KEY)||'null'))}catch{return M.normaliseSave(null)}}
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{}}
-function stop(){cancelAnimationFrame(raf);raf=null;last=null;acc=0;drag=null}
+function stop(){cancelAnimationFrame(raf);cancelAnimationFrame(timingRaf);raf=null;timingRaf=null;last=null;acc=0;drag=null}
 function leave(){
  ++openToken;loading=false;stop();G=null;resizeObserver?.disconnect();resizeObserver=null;
  if(V){V.dispose();V=null}
@@ -47,7 +47,7 @@ async function open(){
 card.onclick=open;
 function newGame(){
  if(!V||!M)return;stop();G={player:M.freshGame(),rival:M.freshGame(),rng:M.seeded((Math.random()*0xffffffff)>>>0),standing:M.rack(),phase:'aim',settled:false,lastResult:null};
- $('.bw-aim').value='0';$('.bw-spin').value='0';$('.bw-power').value='78';$('.bw-overlay').hidden=true;$('.bw-overlay [data-bw="next"]').hidden=false;
+ $('.bw-aim').value=M.DEFAULT_PREFS.aim;$('.bw-spin').value=M.DEFAULT_PREFS.spin;$('.bw-power').value=M.DEFAULT_PREFS.power;$('.bw-overlay').hidden=true;$('.bw-overlay [data-bw="next"]').hidden=false;
  prepare();
 }
 const shotPrefs=()=>({x:Number($('.bw-aim').value)/100*(M.HALF-.12),spin:Number($('.bw-spin').value)/100,power:Number($('.bw-power').value)/100});
@@ -65,14 +65,40 @@ function renderPrefs(angle=0,powerOverride=null){
  const s=shotPrefs();$('.bw-aim-val').textContent=Math.abs(Number($('.bw-aim').value))<3?'CENTER':(s.x<0?'L ':'R ')+Math.round(Math.abs(Number($('.bw-aim').value)))+'%';
  $('.bw-spin-val').textContent=s.spin===0?'0':(s.spin<0?'L ':'R ')+Math.abs(Math.round(s.spin*100));
  $('.bw-power-val').textContent=Math.round((powerOverride??s.power)*100)+'%';
- V.aim(G.standing,s.x,angle,s.spin);
+ V.aim(G.standing,{...s,angle});
 }
 function prepare(){
  if(!G||G.player.done)return;
  const n=M.nextRoll(G.player);if(n.fresh)G.standing=M.rack();
- G.phase='aim';G.sim=null;$('.bw-overlay').hidden=true;$('.bw-controls').hidden=false;$('.bw-hint').hidden=false;
+ G.phase='aim';G.sim=null;G.pendingShot=null;cancelAnimationFrame(timingRaf);timingRaf=null;
+ $('.bw-overlay').hidden=true;$('.bw-controls').hidden=false;$('.bw-hint').hidden=false;$('.bw-timing').hidden=true;
+ panel.querySelectorAll('.bw-sliders input').forEach(i=>i.disabled=false);
+ panel.querySelector('[data-bw="bowl"]').textContent='BOWL ›';
  status(n.ball===1?'Line up your shot':n.pins===10?'Fresh rack — bonus ball':'Aim for the remaining '+n.pins+' pin'+(n.pins===1?'':'s'));
  renderScore();renderPrefs();
+}
+function startTiming(shot){
+ if(!G||G.phase!=='aim'||!V||!shot)return false;
+ drag=null;G.phase='timing';G.pendingShot=shot;G.timingStart=performance.now();
+ $('.bw-hint').hidden=true;$('.bw-timing').hidden=false;
+ panel.querySelectorAll('.bw-sliders input').forEach(i=>i.disabled=true);
+ panel.querySelector('[data-bw="bowl"]').textContent='RELEASE!';
+ status('Tap RELEASE in the green!');
+ const sweep=()=>{
+  if(!G||G.phase!=='timing')return;
+  const t=M.timingNeedle(performance.now()-G.timingStart);G.timing=t;
+  $('.bw-timing-needle').style.left=((t+1)/2*100)+'%';
+  V.aim(G.standing,M.applyReleaseTiming(G.pendingShot,t));
+  timingRaf=requestAnimationFrame(sweep);
+ };
+ sweep();return true;
+}
+function lockRelease(){
+ if(!G||G.phase!=='timing')return false;
+ cancelAnimationFrame(timingRaf);timingRaf=null;
+ const shot=M.applyReleaseTiming(G.pendingShot,G.timing??0);
+ status(M.releaseLabel(G.timing??0)+'!');
+ G.phase='aim';return release(shot);
 }
 function release(shot){
  if(!G||G.phase!=='aim'||!V||!shot)return false;
@@ -112,27 +138,32 @@ function finishRoll(result){
 panel.addEventListener('click',e=>{
  const btn=e.target.closest('[data-bw]');if(!btn)return;
  const a=btn.dataset.bw;if(a==='home'){leave();return}
- if(a==='bowl'&&G?.phase==='aim')release(M.normaliseShot({...shotPrefs(),angle:0}));
+ if(a==='bowl'&&G?.phase==='aim')startTiming(M.normaliseShot({...shotPrefs(),angle:0}));
+ else if(a==='bowl'&&G?.phase==='timing')lockRelease();
  if(a==='next'&&G?.phase==='result')prepare();
  else if(a==='next'&&G?.phase==='finished')newGame();
- if(a==='new'&&G?.phase==='aim'){
+ if(a==='new'&&G?.phase==='timing'){cancelAnimationFrame(timingRaf);timingRaf=null;prepare()}
+ else if(a==='new'&&G?.phase==='aim'){
   if(G.player.frames.length>0){G.phase='restart-confirm';$('.bw-controls').hidden=true;$('.bw-hint').hidden=true;$('.bw-result-title').textContent='Start over?';$('.bw-result-text').textContent='This unfinished game will be abandoned. Completed scores and coins stay saved.';$('.bw-result-extra').textContent='';$('.bw-overlay [data-bw="next"]').textContent='START NEW GAME';$('.bw-overlay').hidden=false}
   else newGame();
  }else if(a==='next'&&G?.phase==='restart-confirm')newGame();
 });
 for(const cls of ['aim','spin','power'])$('.bw-'+cls).addEventListener('input',()=>renderPrefs());
 canvas.addEventListener('pointerdown',e=>{
+ if(G?.phase==='timing'){e.preventDefault();lockRelease();return}
  if(!G||G.phase!=='aim'||drag||e.button>0)return;e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};try{canvas.setPointerCapture(e.pointerId)}catch{}
 });
 function gesture(e){const r=canvas.getBoundingClientRect(),s=shotPrefs();return M.swipeShot({dx:e.clientX-drag.x,dy:e.clientY-drag.y,width:r.width,height:r.height,elapsed:performance.now()-drag.t,x:s.x,spin:s.spin})}
 canvas.addEventListener('pointermove',e=>{if(G?.phase!=='aim'||drag?.id!==e.pointerId)return;const s=gesture(e);if(s)renderPrefs(s.angle,s.power)});
-canvas.addEventListener('pointerup',e=>{if(G?.phase!=='aim'||drag?.id!==e.pointerId)return;const s=gesture(e);drag=null;if(s){$('.bw-power').value=Math.round(s.power*100);release(s)}else{status('Swipe up to release the ball');renderPrefs()}});
+canvas.addEventListener('pointerup',e=>{if(G?.phase!=='aim'||drag?.id!==e.pointerId)return;const s=gesture(e);drag=null;if(s){$('.bw-power').value=Math.round(s.power*100);startTiming(s)}else{status('Swipe up to release the ball');renderPrefs()}});
 canvas.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){drag=null;renderPrefs()}});
 canvas.addEventListener('lostpointercapture',()=>{if(drag){drag=null;renderPrefs()}});
 panel.addEventListener('keydown',e=>{
- if(!G||G.phase!=='aim'||panel.classList.contains('hide')||e.target.tagName==='INPUT')return;
+ if(!G||panel.classList.contains('hide'))return;
+ if(G.phase==='timing'){if(e.code==='Space'&&!e.repeat){e.preventDefault();lockRelease()}return}
+ if(G.phase!=='aim'||e.target.tagName==='INPUT')return;
  const a=$('.bw-aim'),s=$('.bw-spin');if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();a.value=Number(a.value)+(e.code==='ArrowLeft'?-6:6);renderPrefs()}
  else if(e.code==='ArrowUp'||e.code==='ArrowDown'){e.preventDefault();s.value=Number(s.value)+(e.code==='ArrowUp'?8:-8);renderPrefs()}
- else if(e.code==='Space'&&e.target===canvas&&!e.repeat){e.preventDefault();release(M.normaliseShot({...shotPrefs(),angle:0}))}
+ else if(e.code==='Space'&&e.target===canvas&&!e.repeat){e.preventDefault();startTiming(M.normaliseShot({...shotPrefs(),angle:0}))}
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden){drag=null;last=null;}else if(G?.phase==='aim')renderPrefs()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){drag=null;last=null;if(G?.phase==='timing'){cancelAnimationFrame(timingRaf);timingRaf=null;prepare()}}else if(G?.phase==='aim')renderPrefs()});

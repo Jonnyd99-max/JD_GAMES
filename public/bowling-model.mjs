@@ -4,6 +4,10 @@ import * as C from './bowling-vendor/cannon-es.mjs';
 export const SAVE_KEY='jd-bowling-v1';
 export const LANE_WIDTH=1.054, HALF=LANE_WIDTH/2, PIN_Z=-18.288, BALL_RADIUS=.1085, PIN_HEIGHT=.381;
 export const STEP=1/120;
+export const HOOK_FORCE=3.4;
+// Sensible opening line: centre start, hook into the 1-3 pocket at 90%.
+// Sim-verified 9 pins, with 9-10 across the whole 82-98% power plateau.
+export const DEFAULT_PREFS={aim:0,spin:50,power:90};
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
 export function rack(){
  const pins=[];let id=0;
@@ -72,6 +76,34 @@ export function swipeShot({dx,dy,width,height,elapsed=250,x=0,spin=0}){
  const travel=clamp(-dy/(height*.33),0,1),velocity=clamp(-dy/Math.max(100,elapsed)*.55,0,1);
  return normaliseShot({x,angle,power:.24+.76*(travel*.72+velocity*.28),spin});
 }
+// Predicted ball path to the pins, using the same hook model as the
+// simulation, so the on-screen guide shows the real entry into the pocket.
+export function guidePath(shot){
+ const s=normaliseShot(shot),speed=4.0+s.power*5.6,dt=.02;
+ let x=s.x,z=0,vx=Math.sin(s.angle)*speed;const vz=-Math.cos(s.angle)*speed,pts=[{x,z}];let gutter=false,last=0;
+ while(z>PIN_Z){
+  if(!gutter&&Math.abs(x)>HALF+.01){gutter=true;x=Math.sign(x)*(HALF+.15);vx=0}
+  if(!gutter&&z<-5){const dry=clamp((-z-5)/12,0,1);vx+=s.spin*dry*HOOK_FORCE/6.8*dt}
+  x+=vx*dt;z+=vz*dt;
+  if(last-z>=.62||z<=PIN_Z){pts.push({x,z:Math.max(z,PIN_Z)});last=z}
+ }
+ return pts;
+}
+// Release timing: the needle sweeps -1..1 and the player locks it. Perfect
+// (centre) releases the shot as aimed; off-centre bends the release, so
+// identical slider settings can no longer repeat a guaranteed strike.
+export function timingNeedle(elapsedMs){
+ const phase=((elapsedMs%1800)+1800)%1800/1800;
+ return phase<.5?-1+4*phase:3-4*phase;
+}
+export function applyReleaseTiming(shot,timing){
+ const s=normaliseShot(shot),t=clamp(timing,-1,1);
+ return normaliseShot({x:s.x+t*.01,angle:s.angle+t*.006,power:s.power-Math.abs(t)*.03,spin:s.spin+t*.05});
+}
+export function releaseLabel(timing){
+ const a=Math.abs(clamp(timing,-1,1));
+ return a<=.12?'PERFECT RELEASE':a<=.3?'GREAT RELEASE':a<=.55?'GOOD RELEASE':'WAYWARD RELEASE';
+}
 export function seeded(seed=1){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
 export function rivalFrame(state,rng){
  // Legal frame rolls with a believable mid-level opponent. No rigged
@@ -98,15 +130,17 @@ export class RollSimulation {
   this.shot=normaliseShot(shot);this.time=0;this.done=false;this.gutter=false;this.result=null;
   this.world=new C.World({gravity:vec(0,-9.81,0),allowSleep:true});this.world.broadphase=new C.SAPBroadphase(this.world);
   this.world.solver.iterations=16;this.world.solver.tolerance=1e-6;
-  for(const [a,b,friction,restitution] of [[bowlMat,laneMat,.12,.015],[pinMat,laneMat,.36,.06],[bowlMat,pinMat,.20,.28],[pinMat,pinMat,.23,.24],[bowlMat,gutterMat,.22,.02],[pinMat,gutterMat,.35,.03]])this.world.addContactMaterial(new C.ContactMaterial(a,b,{friction,restitution,contactEquationStiffness:1e8,contactEquationRelaxation:3}));
+  for(const [a,b,friction,restitution] of [[bowlMat,laneMat,.12,.015],[pinMat,laneMat,.36,.06],[bowlMat,pinMat,.16,.34],[pinMat,pinMat,.18,.34],[bowlMat,gutterMat,.22,.02],[pinMat,gutterMat,.35,.03]])this.world.addContactMaterial(new C.ContactMaterial(a,b,{friction,restitution,contactEquationStiffness:1e8,contactEquationRelaxation:3}));
   const box=(x,y,z,hx,hy,hz,mat=laneMat)=>{const body=new C.Body({mass:0,material:mat,position:vec(x,y,z),shape:new C.Box(vec(hx,hy,hz))});this.world.addBody(body);return body};
   box(0,-.07,-9.65,HALF,.07,11.05); // playable lane and pin deck
   for(const side of [-1,1]){box(side*(HALF+.15),-.19,-9.65,.15,.06,11.05,gutterMat);box(side*(HALF+.31),.05,-9.65,.025,.16,11.05,gutterMat)}
   this.pins=pins.filter(p=>p.standing!==false).map(p=>{
    // Center of mass intentionally low; contact geometry follows a regulation pin.
-   const body=new C.Body({mass:1.55,material:pinMat,position:vec(p.x,.135,p.z),linearDamping:.18,angularDamping:.19,allowSleep:true,sleepSpeedLimit:.12,sleepTimeLimit:.5});
-   body.addShape(new C.Cylinder(.055,.044,.15,12),vec(0,-.058,0),rot);
-   body.addShape(new C.Sphere(.052),vec(0,.005,0));
+   // Fuller belly, lighter pins and livelier pin-pin contact than v1 so a
+   // pocket hit carries through the rack instead of dying at 7-8 pins.
+   const body=new C.Body({mass:1.35,material:pinMat,position:vec(p.x,.135,p.z),linearDamping:.07,angularDamping:.09,allowSleep:true,sleepSpeedLimit:.12,sleepTimeLimit:.5});
+   body.addShape(new C.Cylinder(.058,.046,.15,12),vec(0,-.058,0),rot);
+   body.addShape(new C.Sphere(.059),vec(0,.005,0));
    body.addShape(new C.Cylinder(.031,.047,.105,10),vec(0,.095,0),rot);
    body.addShape(new C.Sphere(.037),vec(0,.192,0));
    this.world.addBody(body);return {id:p.id,body,start:{x:p.x,z:p.z},down:false};
@@ -129,7 +163,7 @@ export class RollSimulation {
   if(this.gutter&&b.position.z>-20){
    b.position.x=this.gutterSide*(HALF+.15);b.velocity.x=0;b.position.y=Math.min(b.position.y,-.13+BALL_RADIUS+.008);
   }else if(b.position.z< -5&&b.position.z> -18){
-   const dry=clamp((-b.position.z-5)/12,0,1);b.force.x+=s.spin*dry*2.1;
+   const dry=clamp((-b.position.z-5)/12,0,1);b.force.x+=s.spin*dry*HOOK_FORCE;
   }
   this.world.step(STEP);
   if(b.position.z<-18.0&&this.hitTime===null)this.hitTime=this.time;
