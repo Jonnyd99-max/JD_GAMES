@@ -44,9 +44,10 @@ export function createFight(division=0,training=0) {
   return {division,training:int(training,3),round:1,clock:ROUND_MS,t:0,phase:'guard',nextAt:900,pattern:0,attack:null,cueDuration:0,result:null,
     player:100,opponent:100,stamina:100,enemyStamina:100,attackUntil:0,dodgeUntil:0,dodge:null,block:false,poseUntil:0,
     counterUntil:0,lastMove:'',moveUntil:0,message:'Read the wind-up.',landed:0,thrown:0,dodges:0,blocks:0,counters:0,dealt:0,received:0,
-    combo:0,bestCombo:0,comboUntil:0,lastClean:'',lastAttempt:'',repeatCount:0,guardHits:0,down:null,playerDowns:0,opponentDowns:0,awarded:false};
+    combo:0,bestCombo:0,comboUntil:0,lastClean:'',lastAttempt:'',repeatCount:0,recentMoves:[],rushCount:0,rushGuarded:0,lastPunchAt:null,guardHits:0,down:null,playerDowns:0,opponentDowns:0,awarded:false};
 }
 const resetCombo=s=>{s.combo=0;s.comboUntil=0;s.lastClean='';};
+const resetRead=s=>{s.lastAttempt='';s.repeatCount=0;s.recentMoves=[];s.rushCount=0;s.rushGuarded=0;s.lastPunchAt=null;};
 const clearControls=s=>{s.block=false;s.dodge=null;s.dodgeUntil=s.t;s.attackUntil=s.t;s.counterUntil=0;s.moveUntil=s.t;s.poseUntil=s.t;resetCombo(s);};
 const done=(s,result,reason)=>{s.phase='finished';s.result={result,reason};clearControls(s);s.down=null;s.message=reason;};
 function knockdowns(s) {
@@ -113,8 +114,8 @@ function transition(s) {
     const blocked=!avoided&&s.block&&s.stamina>=8&&s.attackUntil<=s.t;
     let damage=d.damage*s.attack.power*(s.enemyStamina<22?.72:1);
     s.enemyStamina=Math.max(0,s.enemyStamina-12);
-    if(avoided){damage=0;s.dodges++;s.counterUntil=s.t+(s.division===2?700:920);s.message='PERFECT DODGE · COUNTER!';}
-    else if(blocked){damage*=.22;s.blocks++;s.stamina-=8;s.counterUntil=s.t+(s.division===2?440:550);s.message='BLOCKED · QUICK COUNTER!';resetCombo(s);}
+    if(avoided){resetRead(s);damage=0;s.dodges++;s.counterUntil=s.t+(s.division===2?700:920);s.message='PERFECT DODGE · COUNTER!';}
+    else if(blocked){resetRead(s);damage*=.22;s.blocks++;s.stamina-=8;s.counterUntil=s.t+(s.division===2?440:550);s.message='BLOCKED · QUICK COUNTER!';resetCombo(s);}
     else{s.message='HIT TAKEN · reset your guard';s.counterUntil=0;resetCombo(s);}
     damage=Math.min(s.player,damage);s.player-=damage;s.received+=damage;
     s.phase='strike';s.nextAt=s.t+210;knockdowns(s);
@@ -171,23 +172,33 @@ export function act(s,move) {
   // Body attacks have some effect against high guard. Head shots only chip.
   const body=move==='body',exhausted=s.enemyStamina<22;
   const guard=body?(s.division===1?.58:.68):Math.max(.55,DIVISIONS[s.division].guard-(exhausted?.24:0));
-  // Opponent adapts only to punches you have actually thrown. A genuine
-  // counter bypasses the read; deliberately varying attacks breaks the pattern.
+  // Read repeated punches AND two-punch loops, plus reckless sustained
+  // pressure through a closed guard. A clean short combo is not punished.
+  // A genuine defence clears the pattern; taking a breather stops the rush
+  // but doesn't make the rival forget an identical repeated combination.
+  if(s.lastPunchAt!==null&&s.t-s.lastPunchAt>=1800){s.rushCount=0;s.rushGuarded=0;}
+  s.lastPunchAt=s.t;
   s.repeatCount=s.lastAttempt===move?s.repeatCount+1:1;s.lastAttempt=move;
-  const read=!counter&&s.repeatCount>DIVISIONS[s.division].repeatLimit;
+  s.recentMoves.push(move);if(s.recentMoves.length>4)s.recentMoves.shift();
+  s.rushCount++;if(!open&&!counter)s.rushGuarded++;
+  const sequence=s.recentMoves,loopLength=4;
+  const tail=sequence.slice(-loopLength);
+  const alternating=tail.length===loopLength&&tail[0]!==tail[1]&&tail.every((p,i)=>p===tail[i%2]);
+  const rushing=s.rushCount>=5&&s.rushGuarded>=2;
+  const read=!counter&&(s.repeatCount>DIVISIONS[s.division].repeatLimit||alternating||rushing);
   const clean=(open||counter)&&!read;
   if(clean){
     const chain=s.comboUntil>s.t&&s.lastClean!==move;
     s.combo=chain?Math.min(3,s.combo+1):1;s.lastClean=move;s.comboUntil=s.t+1100;s.bestCombo=Math.max(s.bestCombo,s.combo);
   }else{resetCombo(s);if(!body)s.guardHits++;}
-  const multiplier=(counter?1.5:clean?1:read?(body?.16:.10):1-guard)*(clean?1+.12*(s.combo-1):1);
+  const multiplier=(counter?1.5:clean?1:read?(body?.10:.06):1-guard)*(clean?1+.12*(s.combo-1):1);
   const damage=Math.min(s.opponent,m.damage*multiplier);s.opponent-=damage;s.dealt+=damage;
-  if(body)s.enemyStamina=Math.max(0,s.enemyStamina-m.drain*(clean?1:read?.18:.7));
+  if(body)s.enemyStamina=Math.max(0,s.enemyStamina-m.drain*(clean?1:read?.10:.7));
   if(clean){s.landed++;s.poseUntil=s.t+220;}
-  if(counter){s.counters++;s.counterUntil=0;s.repeatCount=0;}
+  if(counter){s.counters++;s.counterUntil=0;resetRead(s);}
   if(clean&&s.combo>1)s.message=s.combo+' HIT COMBO!';
   else if(counter)s.message='COUNTER LANDED!';
-  else if(read)s.message='READ YOUR '+move.toUpperCase()+' · MIX IT UP';
+  else if(read)s.message=rushing?'READ YOUR RUSH · DEFEND OR RESET':alternating?'READ YOUR COMBO · MIX IT UP':'READ YOUR '+move.toUpperCase()+' · MIX IT UP';
   else if(body)s.message=clean?'Clean body shot · stamina drained':'Body shot · guard stamina drained';
   else s.message=clean?'Clean '+move:'Caught on the guard';
   if(s.division===1&&s.phase==='guard'&&s.guardHits>=2){

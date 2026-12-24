@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SAVE_KEY, DIVISIONS, ROUND_MS, normaliseSave, createFight, advance, act, setBlock, nextRound, settle, train } from '../public/boxing-model.mjs';
+import { SAVE_KEY, DIVISIONS, ROUND_MS, normaliseSave, createFight, advance, act, setBlock, nextRound, settle, train, recoveryWindow } from '../public/boxing-model.mjs';
 import { hubState, filterGames } from '../public/home-model.mjs';
 
 const untilCue = s => { advance(s, s.nextAt-s.t); assert.equal(s.phase,'windup'); };
@@ -143,4 +143,60 @@ test('single-button spam loses against every rival; timed counters still reward 
   for(let i=0;i<2;i++){act(s,'jab');advance(s,360);}
   const before=s.opponent;assert.ok(act(s,'jab'));assert.ok(before-s.opponent<2);assert.match(s.message,/MIX IT UP/);
   advance(s,360);assert.ok(act(s,'body'));assert.equal(s.combo,1);
+});
+
+
+function simulatePolicy(div,training,step,sequence,defence='none'){
+  const s=createFight(div,training);let n=0;
+  for(let i=0;i<25000&&s.phase!=='finished';i++){
+    if(s.phase==='break'){nextRound(s);continue;}
+    if(s.phase==='knockdown'){
+      if(recoveryWindow(s.down).ready)act(s,'getup'); // give spam the benefit of perfect recovery
+      advance(s,step);continue;
+    }
+    if(defence==='block')setBlock(s,s.phase==='windup'&&!s.attack.feint);
+    if(defence==='dodge'&&s.phase==='windup'&&!s.attack.feint&&s.nextAt-s.t<=230)act(s,s.attack.dodge);
+    if(defence==='none'||s.counterUntil>s.t){
+      if(act(s,sequence[n%sequence.length]))n++;
+    }
+    advance(s,step);
+  }
+  return s;
+}
+test('repeated two-punch and longer rushes cannot win without defence at any training level',()=>{
+  const sequences=[
+    ['jab','body'],['body','jab'],['jab','body','hook'],['jab','body','hook','uppercut'],
+    ['jab','hook'],['body','uppercut'],['hook','uppercut'],['body','hook'],['jab','uppercut'],
+    ['jab'],['body'],['hook'],['uppercut'],
+  ];
+  // Sweep likely input cadences, including the exact 10/50/100/150ms
+  // reproductions, rather than rely on a phase-aligned single simulation.
+  for(let div=0;div<3;div++)for(let training=0;training<=3;training++)
+    for(let step=10;step<=200;step+=10)for(const sequence of sequences){
+      const s=simulatePolicy(div,training,step,sequence);
+      assert.equal(s.result?.result,'loss',DIVISIONS[div].rival+' training '+training+' step '+step+' '+sequence.join('/'));
+      assert.equal(s.dodges+s.blocks+s.counters,0);
+    }
+});
+test('a rival reads the fourth alternating blow, and successful defence clears the read',()=>{
+  const s=createFight(1);s.phase='recovery';s.nextAt=10000;
+  for(const move of ['jab','body','jab']){assert.ok(act(s,move));advance(s,move==='jab'?360:460);}
+  const hp=s.opponent,energy=s.enemyStamina;
+  assert.ok(act(s,'body'));
+  assert.ok(hp-s.opponent<1);assert.ok(energy-s.enemyStamina<2);
+  assert.equal(s.combo,0);assert.match(s.message,/READ YOUR COMBO/);
+  // Move to a real windup, hold block through impact, then take the counter.
+  advance(s,s.nextAt-s.t);untilCue(s);setBlock(s,true);atImpact(s);
+  assert.equal(s.blocks,1);assert.equal(s.recentMoves.length,0);assert.equal(s.rushCount,0);
+  setBlock(s,false);const before=s.opponent;
+  assert.ok(act(s,'body'));assert.ok(before-s.opponent>=10);assert.equal(s.counters,1);
+});
+test('defending deliberately still wins all three: dodge is safer but block-counter is viable',()=>{
+  for(let div=0;div<3;div++){
+    const slip=simulatePolicy(div,0,50,['hook'],'dodge');
+    const guard=simulatePolicy(div,0,50,['uppercut'],'block');
+    assert.equal(slip.result?.result,'win');assert.equal(guard.result?.result,'win');
+    assert.ok(slip.dodges>0&&guard.blocks>0&&guard.counters>0);
+    assert.ok(slip.received<guard.received);
+  }
 });
