@@ -214,3 +214,30 @@ test('kit impact: every tier is felt, quantified base vs max per event',()=>{
   assert.match(ui,needle);
  assert.match(read('athletics.css'),/at-kit-line/);
 });
+
+test('3D stadium: lazy Three.js renderer, bowling vendor reuse, 2D fallback',()=>{
+ const ui=read('athletics.js'),r=read('athletics-renderer.mjs'),css=read('athletics.css');
+ // Vendor is reused, not duplicated; renderer loads only on first event.
+ assert.match(r,/from '\.\/bowling-vendor\/three\.module\.min\.js'/);
+ assert.match(ui,/import\(asset\('athletics-renderer\.mjs'\)\)/);
+ assert.match(ui,/ensure3d\(\);/);
+ assert.doesNotMatch(ui,/^import .*three/m);
+ // Fallback: WebGL failure/context loss returns to the 2D canvas draw.
+ assert.match(ui,/renderer3dState='failed'/);
+ assert.match(r,/webglcontextlost/);
+ assert.match(css,/\.at-stage\.gl-on \.at-gl/);
+ assert.match(css,/\.at-stage\.gl-on \.at-2d\{background:transparent\}/);
+ // Bowling-standard scene: textured tartan, instanced crowd, floodlights,
+ // scoreboard, articulated runners with blocks/hurdle/flight poses.
+ for(const needle of [/InstancedMesh/,/CapsuleGeometry/,/PCFSoftShadowMap/,
+   /ACESFilmicToneMapping/,/pose==='marks'/,/'air'/,/'flight'/,/setScore/,
+   /hurdleBars/,/fallenHurdle/,/sandTex/,/this\.javelin/,/angleLine/])
+  assert.match(r,needle);
+ // Hurdles instanced in every lane; mobile performance caps in place.
+ assert.match(r,/ev\.hurdles\.length\*8/);
+ assert.match(r,/setPixelRatio\(Math\.min\(window\.devicePixelRatio\|\|1,1\.5\)\)/);
+ assert.match(r,/shadow\.mapSize\.set\(1024,1024\)/);
+ // Countdown/photo/angle overlays survive on the 2D canvas above WebGL.
+ for(const needle of [/draw3dOverlay/,/ON YOUR MARKS/,/PHOTO FINISH/,/RELEASE /])
+  assert.match(ui,needle);
+});
