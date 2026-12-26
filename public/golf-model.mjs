@@ -122,9 +122,16 @@ export function simulateShot({hole,from,aim=0,power=.85,timing=0,club='iron',sav
   roll*=1-spin.y*.55*spinPower; // backspin (spin.y>0) checks, topspin runs
   if (club==='putter') roll+=slope*4*(1-(a.putting-10)/160);
   const end={x:land.x+Math.cos(angle)*roll,y:land.y+Math.sin(angle)*roll};
-  let penalty=0, final=end, note='';
+  let penalty=0, final=end, note='', splash=null;
   const endSurface=surfaceAt(hole,end);
-  if (landSurface==='water'||endSurface==='water') { penalty=1; final={...from}; note='Water — penalty stroke, replay from same spot'; }
+  if (landSurface==='water'||endSurface==='water') { penalty=1; final={...from}; note='Water — penalty stroke, replay from same spot';
+    // Where the ball actually enters the water (landing spot, or along the
+    // roll if it trickles in). The flight animation ends here, never by
+    // rolling back to the replay spot.
+    splash={...land};
+    if (landSurface!=='water') for (let i=1;i<=50;i++){const t=i/50,p={x:land.x+(end.x-land.x)*t,y:land.y+(end.y-land.y)*t};
+      if (surfaceAt(hole,p)==='water'){splash=p;break;}}
+  }
   else if (endSurface==='trees') note='In the trees — tricky lie';
   else if (endSurface==='bunker') note='In the bunker';
   const distToPin=Math.hypot(final.x-pin.x,final.y-pin.y);
@@ -132,7 +139,7 @@ export function simulateShot({hole,from,aim=0,power=.85,timing=0,club='iron',sav
   if (holed) { final={...pin}; note='Holed!'; }
   // Guide path: sampled flight arc for UI (height in yards, exaggerated).
   const path=[]; for(let i=0;i<=20;i++){const t=i/20;path.push({x:from.x+(land.x-from.x)*t,y:from.y+(land.y-from.y)*t,h:Math.sin(t*Math.PI)*carry*.16*cs.loft});}
-  return {from:{...from},land,end:final,carry,roll,distToPin:holed?0:distToPin,holed,penalty,note,
+  return {from:{...from},land,end:final,splash,carry,roll,distToPin:holed?0:distToPin,holed,penalty,note,
     grade:timingGrade(timing,power),surface,landSurface,endSurface:path.length?surfaceAt(hole,final):endSurface,path,guide:cs.guide};
 }
 // Solve for power with the same landing, roll, lie, equipment, spin and wind
@@ -181,6 +188,10 @@ export function aiShot({hole,from,skill=.5,wind,rng=Math.random,save}) {
 // The UI and offline simulations use the same turn/cap/score rules.
 export const STROKE_CAP=8;
 export const sideDone=s=>s.holed||s.strokes>=STROKE_CAP;
+// A water penalty on the 7th stroke used to record 9 despite the cap.
+// Cap at the point strokes are added so display, winner and settlement
+// all see the same capped count.
+export const nextStrokes=(strokes,penalty=0)=>Math.min(STROKE_CAP,(strokes||0)+1+(penalty||0));
 export function nextTurn(hole,you,rival,last='rival'){
   const yd=sideDone(you),rd=sideDone(rival);
   if(yd&&rd)return null;
@@ -206,6 +217,17 @@ export function flightFrame(result,elapsed,duration=1500){
     return {pos:{...result.path[i]},done:false};
   }
   const r=clamp((k-.78)/.22,0,1);
+  if(result.penalty){
+    // Water: roll only as far as the splash point, then sink there. The
+    // ball is placed back at the replay spot after the animation; it must
+    // never be seen rolling backwards to where it was hit from.
+    const splash=result.splash||result.land;
+    const reach=Math.hypot(splash.x-result.land.x,splash.y-result.land.y)<.01?0:.6;
+    if(r<reach)return {pos:{x:result.land.x+(splash.x-result.land.x)*(r/reach),
+      y:result.land.y+(splash.y-result.land.y)*(r/reach),h:0},done:false};
+    const sink=clamp((r-reach)/(1-reach),0,1);
+    return {pos:{x:splash.x,y:splash.y,h:-1.2*sink},done:k>=1};
+  }
   return {pos:{x:result.land.x+(result.end.x-result.land.x)*r,y:result.land.y+(result.end.y-result.land.y)*r,h:0},done:k>=1};
 }
 export function needlePosition(elapsed){
@@ -224,7 +246,7 @@ export function playHole({hole,tour,seed=1,playerPolicy,save=defaultSave()}) {
     let shot;
     if(turn==='you'){const p=playerPolicy({hole,from:{...s.pos},wind,strokes:s.strokes,save});shot=simulateShot({hole,from:s.pos,wind,save,...p});}
     else shot=aiShot({hole,from:s.pos,skill:tour.skill,wind,rng}).result;
-    s.strokes+=1+shot.penalty;s.pos=shot.end;s.holed=shot.holed;last=turn;
+    s.strokes=nextStrokes(s.strokes,shot.penalty);s.pos=shot.end;s.holed=shot.holed;last=turn;
   }
   let winner=holeWinner(sides.you,sides.rival),shootout=null;
   if(winner==='tie'){
@@ -298,4 +320,50 @@ export function projectPoint(cam,p,width=1100,height=640,h=0){
   const horizon=height*.34, scale=(width*.64)/(depth+12);
   const groundY=horizon+(height*.58*21)/(depth+12);
   return {x:width/2+lateral*scale,y:groundY-(h||0)*scale*.55,depth,lateral,scale};
+}
+// 3D chase camera (world units: X lateral, Y up, Z=-down-hole, as in
+// golf-renderer.mjs). The old camera lerped toward a moving target behind
+// the ball: it lagged in flight, then overshot past the ball around
+// landing when the pull-back shrank as height fell — and flipped when the
+// ball overshot the pin, because direction was ball->pin. Instead the
+// camera is attached to the ball by a smoothed offset, so framing depends
+// only on that bounded offset and the camera can never pass the ball.
+// Pass the previous return value as state (null at flight start); cam/look
+// seed the offset from the aiming camera for a smooth take-off, snapped
+// instead when the seed is far away (rival teeing off from elsewhere).
+export function chaseCameraStep(state,{ball,dir,height=0,dt=1/60,cam=null,look=null}={}){
+  const h=Math.max(0,Number.isFinite(height)?height:0);
+  const step=clamp(Number.isFinite(dt)?dt:1/60,1/240,1/20);
+  let dx=dir?.x??0,dz=dir?.z??-1;const dl=Math.hypot(dx,dz);
+  if(dl<1e-6){dx=0;dz=-1}else{dx/=dl;dz/=dl}
+  if(state?.dir&&(dx*state.dir.x+dz*state.dir.z)<.25){
+    // Never reverse: a shot that overshoots the pin or rolls back keeps
+    // its original chase direction instead of swinging through the ball.
+    dx=state.dir.x;dz=state.dir.z;
+  }else if(state?.dir){
+    const k=1-Math.exp(-step*3.5);
+    dx=state.dir.x+(dx-state.dir.x)*k;dz=state.dir.z+(dz-state.dir.z)*k;
+    const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  }
+  const back=clamp(24+h*.85,24,48),lift=7+h*.35;
+  const wantOffset={x:-dx*back,y:lift,z:-dz*back};
+  const wantLook={x:dx*14,y:-h*.22,z:dz*14};
+  let offset=state?.offset,lookOffset=state?.lookOffset;
+  if(!offset||!lookOffset){
+    offset=cam?{x:cam.x-ball.x,y:cam.y-ball.y,z:cam.z-ball.z}:wantOffset;
+    lookOffset=look?{x:look.x-ball.x,y:look.y-ball.y,z:look.z-ball.z}:wantLook;
+    const behind=-(offset.x*dx+offset.z*dz);
+    if(Math.hypot(offset.x,offset.y,offset.z)>60||
+       Math.hypot(lookOffset.x,lookOffset.y,lookOffset.z)>85||behind<6){
+      offset=wantOffset;lookOffset=wantLook;
+    }
+  }else{
+    const k=1-Math.exp(-step*4.5),mix=(a,b)=>a+(b-a)*k;
+    offset={x:mix(offset.x,wantOffset.x),y:mix(offset.y,wantOffset.y),z:mix(offset.z,wantOffset.z)};
+    lookOffset={x:mix(lookOffset.x,wantLook.x),y:mix(lookOffset.y,wantLook.y),z:mix(lookOffset.z,wantLook.z)};
+  }
+  if(ball.y+offset.y<2.6)offset={...offset,y:2.6-ball.y};
+  return {dir:{x:dx,z:dz},offset,lookOffset,
+    cam:{x:ball.x+offset.x,y:ball.y+offset.y,z:ball.z+offset.z},
+    look:{x:ball.x+lookOffset.x,y:ball.y+lookOffset.y,z:ball.z+lookOffset.z}};
 }

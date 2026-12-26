@@ -6,6 +6,7 @@
 // Model yards: x = down the hole, y = lateral. World: X = lateral,
 // Z = -x (down the hole is -Z), Y = height.
 import * as T from './bowling-vendor/three.module.min.js';
+import {chaseCameraStep} from './golf-model.mjs';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const W=(p,h=0)=>new T.Vector3(p.y,h,-p.x);
@@ -41,6 +42,7 @@ export class GolfRenderer{
  constructor(canvas,onLost){
   this.canvas=canvas;this.onLost=onLost;this.holeKey='';this.waterRings=[];
   this.camPos=new T.Vector3(0,5,16);this.look=new T.Vector3(0,1,-60);
+  this.chase=null;this.lastFrameT=0;
   this.scene=new T.Scene();this.scene.background=new T.Color('#7dd3fc');
   this.scene.fog=new T.Fog('#a5d8f5',260,760);
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
@@ -371,25 +373,39 @@ export class GolfRenderer{
    if(st.land)this.landRing.position.copy(W(st.land,.12));
   }
   // Camera: first-person behind the ball aiming; chase cam in flight so
-  // the ball stays framed (pulls back/up as it climbs).
+  // the ball stays framed (pulls back/up as it climbs). The chase camera
+  // is attached to the ball by a smoothed offset (chaseCameraStep in the
+  // model): lerping toward a moving target lagged, then overshot past
+  // the ball around landing and lost it late in flight.
   const focus=st.viewBall||st.focus,pin=st.pin;
-  const dir=Math.atan2(pin.y-focus.y,pin.x-focus.x)+(flying?0:(st.aim||0)*.55);
-  const fwd=new T.Vector3(Math.sin(dir),0,-Math.cos(dir));
-  let targetPos,targetLook,k;
+  const dt=this.lastFrameT?clamp((now-this.lastFrameT)/1000,1/240,1/20):1/60;
+  this.lastFrameT=now;
   if(flying){
-   const h=(st.viewBall.h||0)*.55,back=clamp(19+h*1.15,19,46);
-   const ballW=W(st.viewBall,h);
-   targetPos=ballW.clone().addScaledVector(fwd,-back).add(new T.Vector3(0,6.5+h*.42,0));
-   targetLook=ballW.clone().addScaledVector(fwd,20);targetLook.y=Math.max(1.2,h*.55);
-   k=.2;
+   const h=(st.viewBall.h||0)*.55,ballW=W(st.viewBall,h+.36);
+   // Shot direction from the trail (origin -> ball), so a ball that
+   // overshoots the pin never flips the camera around. Before the trail
+   // grows, aim from the shot origin toward the pin (not the player's
+   // ball, which may be past the pin on a rival shot).
+   let dir;
+   const origin=trail[0]||st.focus;
+   if(Math.hypot(st.viewBall.x-origin.x,st.viewBall.y-origin.y)>3)
+    dir={x:st.viewBall.y-origin.y,z:-(st.viewBall.x-origin.x)};
+   else{const a=Math.atan2(pin.y-origin.y,pin.x-origin.x);
+    dir={x:Math.sin(a),z:-Math.cos(a)}}
+   this.chase=chaseCameraStep(this.chase,{ball:ballW,dir,height:Math.max(0,h),dt,
+    cam:this.camPos,look:this.look});
+   this.camPos.set(this.chase.cam.x,this.chase.cam.y,this.chase.cam.z);
+   this.look.set(this.chase.look.x,this.chase.look.y,this.chase.look.z);
   }else{
+   this.chase=null;
+   const dir=Math.atan2(pin.y-focus.y,pin.x-focus.x)+(st.aim||0)*.55;
+   const fwd=new T.Vector3(Math.sin(dir),0,-Math.cos(dir));
    const focusW=W(focus,0);
-   targetPos=focusW.clone().addScaledVector(fwd,-13.5).add(new T.Vector3(0,4.9,0));
-   targetLook=focusW.clone().addScaledVector(fwd,58);targetLook.y=1.1;
-   k=.38;
+   const targetPos=focusW.clone().addScaledVector(fwd,-13.5).add(new T.Vector3(0,4.9,0));
+   const targetLook=focusW.clone().addScaledVector(fwd,58);targetLook.y=1.1;
+   if(this.camPos.distanceTo(targetPos)>170){this.camPos.copy(targetPos);this.look.copy(targetLook)}
+   else{this.camPos.lerp(targetPos,.38);this.look.lerp(targetLook,.38)}
   }
-  if(this.camPos.distanceTo(targetPos)>170){this.camPos.copy(targetPos);this.look.copy(targetLook)}
-  else{this.camPos.lerp(targetPos,k);this.look.lerp(targetLook,k)}
   this.camera.position.copy(this.camPos);this.camera.lookAt(this.look);
   // Sun + shadow frustum follow the action.
   const focusW=W(focus,0);
