@@ -272,3 +272,113 @@ test('3D course renderer: lazy Three.js, overlay pull-back, 2D fallback',()=>{
    'ballTrail','ACESFilmicToneMapping','PCFSoftShadowMap','Math.min(window.devicePixelRatio||1,1.5)'])
   assert.ok(renderer.includes(s),s);
 });
+
+test('regression: water penalty flight ends at the splash, never rolls back to the tee',()=>{
+ const save=M.defaultSave(),hole=M.HOLES[0];
+ // Retest repro: Hawkshead 1, tee, driver, power 1.0, timing 0.2.
+ const r=M.simulateShot({hole,from:{x:0,y:0},power:1,timing:.2,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.equal(r.penalty,1);
+ assert.deepEqual(r.end,{x:0,y:0},'replay spot unchanged');
+ assert.ok(r.splash&&M.surfaceAt(hole,r.splash)==='water','splash point is in the water');
+ let prevDist=-1;
+ for(let t=1170;t<=1500;t+=10){
+  const f=M.flightFrame(r,t),d=Math.hypot(f.pos.x,f.pos.y);
+  assert.ok(d>=prevDist-.001,`ball must not travel back toward tee at ${t}ms`);
+  prevDist=d;
+ }
+ const last=M.flightFrame(r,1500);
+ assert.ok(last.done);
+ assert.ok(Math.hypot(last.pos.x-r.splash.x,last.pos.y-r.splash.y)<.001,'animation ends at splash, not tee');
+ assert.ok(last.pos.h<0,'ball sinks at the splash');
+ // Landing straight in water: splash is the landing spot, ball stays there.
+ const shore=M.HOLES[2];
+ const wet=M.simulateShot({hole:shore,from:{x:60,y:-8},power:.35,timing:0,club:'iron',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.equal(wet.penalty,1);assert.equal(wet.landSurface,'water');
+ assert.deepEqual(wet.splash,wet.land);
+ for(let t=1170;t<=1500;t+=30){
+  const f=M.flightFrame(wet,t);
+  assert.ok(Math.hypot(f.pos.x-wet.land.x,f.pos.y-wet.land.y)<.001,'no rollback from a water landing');
+ }
+ // Non-penalty shots still roll land -> end exactly as before.
+ const dry=M.simulateShot({hole,from:{x:0,y:0},power:.9,timing:0,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.equal(dry.penalty,0);assert.equal(dry.splash,null);
+ const endFrame=M.flightFrame(dry,1500);
+ assert.ok(Math.hypot(endFrame.pos.x-dry.end.x,endFrame.pos.y-dry.end.y)<1e-8);
+});
+
+test('regression: 3D chase camera keeps the ball in frame through landing',()=>{
+ // Geometry replication of golf-renderer: PerspectiveCamera(52, 1100/640),
+ // aiming camera settled behind the ball, trail-derived shot direction.
+ const W=(p,h=0)=>({x:p.y,y:h,z:-p.x});
+ const tanV=Math.tan(52*Math.PI/360),tanH=tanV*(1100/640);
+ const project=(cam,look,ball)=>{
+  const f={x:look.x-cam.x,y:look.y-cam.y,z:look.z-cam.z},fl=Math.hypot(f.x,f.y,f.z);
+  const fwd={x:f.x/fl,y:f.y/fl,z:f.z/fl};
+  const r={x:-fwd.z,y:0,z:fwd.x},rl=Math.hypot(r.x,r.z)||1; // cross(fwd, up)
+  const right={x:r.x/rl,y:0,z:r.z/rl};
+  const up={x:right.y*fwd.z-right.z*fwd.y,y:right.z*fwd.x-right.x*fwd.z,z:right.x*fwd.y-right.y*fwd.x};
+  const v={x:ball.x-cam.x,y:ball.y-cam.y,z:ball.z-cam.z};
+  const z=v.x*fwd.x+v.y*fwd.y+v.z*fwd.z;
+  if(z<=.1)return null;
+  return{x:(v.x*right.x+v.y*right.y+v.z*right.z)/(z*tanH),
+         y:(v.x*up.x+v.y*up.y+v.z*up.z)/(z*tanV),depth:z};
+ };
+ const simulate=(result,hole,from,fps)=>{
+  const pin=M.pinOf(hole),a=Math.atan2(pin.y-from.y,pin.x-from.x);
+  const fwd={x:Math.sin(a),z:-Math.cos(a)},focusW=W(from,0);
+  let cam={x:focusW.x-fwd.x*13.5,y:4.9,z:focusW.z-fwd.z*13.5};
+  let look={x:focusW.x+fwd.x*58,y:1.1,z:focusW.z+fwd.z*58};
+  let chase=null;const trail=[];let out=0,maxAbsY=0;
+  for(let t=0;t<=1500;t+=1000/fps){
+   const vb=M.flightFrame(result,t).pos;
+   trail.push({...vb});if(trail.length>26)trail.shift();
+   const h=(vb.h||0)*.55,ballW=W(vb,h+.36),origin=trail[0];
+   const dir=origin&&Math.hypot(vb.x-origin.x,vb.y-origin.y)>3
+     ?{x:vb.y-origin.y,z:-(vb.x-origin.x)}:{x:Math.sin(a),z:-Math.cos(a)};
+   chase=M.chaseCameraStep(chase,{ball:ballW,dir,height:Math.max(0,h),dt:1/fps,cam,look});
+   cam=chase.cam;look=chase.look;
+   const p=project(cam,look,ballW);
+   if(!p||Math.abs(p.x)>1||Math.abs(p.y)>1)out++;
+   else maxAbsY=Math.max(maxAbsY,Math.abs(p.y));
+  }
+  return{out,maxAbsY};
+ };
+ const save=M.defaultSave();let shots=0;
+ // 288 tee shots: 6 holes x 4 clubs x 4 powers x 3 timings (retest shape).
+ for(const hole of M.HOLES)for(const club of ['driver','wood','iron','wedge'])
+  for(const power of [.65,.85,1,1.1])for(const timing of [-.35,0,.35]){
+   const from={x:0,y:0};
+   const result=M.simulateShot({hole,from,power,timing,club,save,wind:{x:3,y:-2},spin:{x:0,y:0}});
+   for(const fps of [30,60]){
+    const r=simulate(result,hole,from,fps);
+    assert.equal(r.out,0,`${hole.name} ${club} p${power} t${timing} @${fps}fps ball lost`);
+    assert.ok(r.maxAbsY<.85,'ball keeps vertical margin');
+   }
+   shots++;
+  }
+ assert.equal(shots,288);
+ // Overshooting the pin must not flip the camera through the ball.
+ const shore=M.HOLES[2];
+ const over=M.simulateShot({hole:shore,from:{x:0,y:0},power:1.1,timing:0,club:'driver',save,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.equal(simulate(over,shore,{x:0,y:0},60).out,0);
+ const renderer=readFileSync(new URL('../public/golf-renderer.mjs',import.meta.url),'utf8');
+ assert.ok(renderer.includes("import {chaseCameraStep} from './golf-model.mjs'"));
+ assert.ok(renderer.includes('chaseCameraStep(this.chase'));
+});
+
+test('regression: water penalty cannot push strokes past the cap',()=>{
+ assert.equal(M.nextStrokes(0,0),1);
+ assert.equal(M.nextStrokes(0,1),2);
+ assert.equal(M.nextStrokes(6,1),8);
+ assert.equal(M.nextStrokes(7,0),8);
+ assert.equal(M.nextStrokes(7,1),8,'7th stroke + water penalty caps at 8, never 9');
+ const save=M.defaultSave();
+ for(let i=0;i<500;i++){
+  const policy=i%2?skilled(save):()=>({club:'driver',aim:.1,power:1.1,timing:.5,spin:{x:0,y:0}});
+  const r=M.playHole({hole:M.HOLES[i%6],tour:M.TOURS[i%4],seed:i*17+5,playerPolicy:policy,save});
+  assert.ok(r.you.strokes<=M.STROKE_CAP&&r.rival.strokes<=M.STROKE_CAP,
+   `strokes capped (${r.you.strokes} vs ${r.rival.strokes})`);
+ }
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ assert.ok(ui.includes('M.nextStrokes(side.strokes,shot.penalty)'),'UI applyShot uses capped strokes');
+});

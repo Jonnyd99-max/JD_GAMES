@@ -331,6 +331,9 @@ function draw(ballOverride=null,path=null){
     ctx.fillStyle=`rgba(250,204,21,${k*.5})`;ctx.beginPath();ctx.arc(t.x,t.y,2+k*6,0,7);ctx.fill()});
    const p=proj(cam,viewBall,viewBall.h||0);
    if(p){const r=M.clamp(p.scale*1.15,6,30);const sh=proj(cam,viewBall,0);
+    if(sh&&(viewBall.h||0)<0){ // water splash: rings where the ball sinks
+     const sink=M.clamp(-viewBall.h/1.2,0,1);ctx.strokeStyle=`rgba(224,242,254,${.9-sink*.5})`;ctx.lineWidth=3;
+     for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(sh.x,sh.y,r*(.7+sink*1.6+i*.55),r*(.24+sink*.5+i*.18),0,0,7);ctx.stroke()}}
     if(sh){const air=M.clamp((viewBall.h||0)/34,0,1);ctx.fillStyle=`rgba(0,0,0,${.5-air*.32})`;ctx.beginPath();ctx.ellipse(sh.x,sh.y,r*(.95-air*.4),r*.32,0,0,7);ctx.fill()}
     const g=ctx.createRadialGradient(p.x-r*.35,p.y-r*.4,r*.15,p.x,p.y,r);g.addColorStop(0,'#fff');g.addColorStop(1,'#cbd5e1');ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill()}
  }else if(!playerBall().holed){
@@ -376,7 +379,7 @@ function afterShot(){
  else{setupShot();status(`Your shot — ${currentDist(G.you)} yd to pin, ${M.surfaceAt(G.hole,G.you.pos)}.`);}
 }
 function applyShot(side,shot){
- side.strokes+=1+shot.penalty;side.pos=shot.end;side.holed=shot.holed;
+ side.strokes=M.nextStrokes(side.strokes,shot.penalty);side.pos=shot.end;side.holed=shot.holed;
 }
 function rivalTurn(){
  G.phase='rival';status(`${G.rival} is playing…`);renderPlay();
