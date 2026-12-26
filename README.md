@@ -208,6 +208,18 @@ hold block to take reduced damage, and attack during the counter or recovery
 window. Touch controls work in landscape and portrait; A/D, hold S and J/K/L
 are keyboard alternatives. Esc pauses. Switching away or hiding the tab pauses
 a fight. Unfinished bouts are not saved; finishing awards the result once.
+
+Boxing v2: Reed (aggressive brawler), Cole (high-guard counterpuncher) and
+Vargas (quick technician with announced feints) have independent art,
+patterns, defence and timing. Body shots drain rival stamina and alternating
+clean shots within 1.1 seconds chain a maximum three-hit combo. The first
+knockdown starts a frozen-round ten-count: the player can time three taps
+in the gold recovery zone; the rival rises at five if they have enough
+stamina. A second knockdown is an arcade TKO. Points are total damage plus
+ten per knockdown. The existing v1 record, unlocked bouts and training persist.
+Rivals learn consecutive repeated moves and visibly read single-button spam;
+varying punches or landing an earned counter breaks this predictable defence.
+
 Art is original generated WebP assets, no external downloads or audio.
 
 ### JD Golf
