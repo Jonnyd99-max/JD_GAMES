@@ -4,40 +4,40 @@ export const HOME_SAVE_KEY = 'jd-home-v1';
 export const SOUND_KEY = 'jd-sound-muted';
 
 export const GAMES = [
-  { id: 'drag-racer', slot: 1, cardId: null, title: 'Drag Racer', category: 'racing',
+  { id: 'drag-racer', slot: 1, cardId: null, slotId: null, title: 'Drag Racer', category: 'racing',
     hook: 'Build, tune, burnout and race.',
     aliases: 'car cars racing race quarter mile dragster burnout championship garage tune tuning nitro gears', saveKey: 'jd-garage-v1', isNew: false },
-  { id: 'flappy-king', slot: 2, cardId: 'flappy-king-card', title: 'Flappy King', category: 'arcade',
+  { id: 'flappy-king', slot: 2, cardId: 'flappy-king-card', slotId: 'flappy-slot', title: 'Flappy King', category: 'arcade',
     hook: 'Flap through the kingdom.',
     aliases: 'flap bird king kingdom jump flying rescue', saveKey: 'jd-flappy-king-v1', isNew: false },
-  { id: 'badge-breaker', slot: 3, cardId: 'badge-breaker-card', title: 'Badge Breaker', category: 'arcade',
+  { id: 'badge-breaker', slot: 3, cardId: 'badge-breaker-card', slotId: 'badge-breaker-slot', title: 'Badge Breaker', category: 'arcade',
     hook: 'Smash 50 crests and flags.',
     aliases: 'breakout arkanoid brick bricks crest crests flag flags ballistic paddle smash united', saveKey: 'jd-badge-breaker-v1', isNew: false },
-  { id: 'penalty', slot: 4, cardId: 'penalty-card', title: 'United Penalties', category: 'sport',
+  { id: 'penalty', slot: 4, cardId: 'penalty-card', slotId: 'penalty-slot', title: 'United Penalties', category: 'sport',
     hook: 'Beat 8 keepers, win the cup.',
     aliases: 'penalty penalties shootout football soccer united manchester keeper goalkeeper spot kick cup goals', saveKey: 'jd-penalty-v1', isNew: false },
-  { id: 'pub-tycoon', slot: 5, cardId: 'pub-card', title: 'Pub Tycoon', category: 'idle',
+  { id: 'pub-tycoon', slot: 5, cardId: 'pub-card', slotId: 'pub-slot', title: 'Pub Tycoon', category: 'idle',
     hook: 'Serve, hire and expand the JD Arms.',
     aliases: 'idle tycoon bar beer lager arms serve bartender clicker drinks venue', saveKey: 'jd-pub-v1', isNew: true },
-  { id: 'darts', slot: 6, cardId: 'darts-card', title: 'Darts 501', category: 'sport',
+  { id: 'darts', slot: 6, cardId: 'darts-card', slotId: 'darts-slot', title: 'Darts 501', category: 'sport',
     hook: 'Ally Pally ladder, double out.',
     aliases: '501 arrow arrows ally pally checkout treble bullseye 180 double', saveKey: 'jd-darts-v1', isNew: true },
-  { id: 'pool', slot: 7, cardId: 'pool-card', title: 'Pool', category: 'sport',
+  { id: 'pool', slot: 7, cardId: 'pool-card', slotId: 'pool-slot', title: 'Pool', category: 'sport',
     hook: 'Smash Prize, cue shop, club ladder.',
     aliases: '8ball eightball billiards billiard cue smash prize black ball', saveKey: 'jd-pool-v1', isNew: true },
-  { id: 'kings-game', slot: 8, cardId: 'kings-game-card', title: "The King's Game", category: 'strategy',
+  { id: 'kings-game', slot: 8, cardId: 'kings-game-card', slotId: 'kings-game-slot', title: "The King's Game", category: 'strategy',
     hook: 'Heroes vs Villains chess + review.',
     aliases: 'chess king kings heroes villains checkmate board review ai', saveKey: 'jd-kings-game-v1', isNew: true },
-  { id: 'boxing', slot: 9, cardId: 'boxing-card', title: 'Road to the Belt', category: 'sport',
+  { id: 'boxing', slot: 9, cardId: 'boxing-card', slotId: 'boxing-slot', title: 'Road to the Belt', category: 'sport',
     hook: 'Box, train and win the belt.',
     aliases: 'boxing boxer punch fight night gloves knockout ring', saveKey: 'jd-boxing-v1', isNew: true },
-  { id: 'golf', slot: 10, cardId: 'golf-card', title: 'JD Golf', category: 'sport',
+  { id: 'golf', slot: 10, cardId: 'golf-card', slotId: 'golf-slot', title: 'JD Golf', category: 'sport',
     hook: '1v1 tour holes, club shop.',
     aliases: 'golf clash tour hole holes fairway green putt putting driver iron wedge closest pin clubs', saveKey: 'jd-golf-v1', isNew: true },
-  { id: 'athletics', slot: 11, cardId: 'athletics-card', title: 'JD Athletics', category: 'sport',
+  { id: 'athletics', slot: 11, cardId: 'athletics-card', slotId: 'athletics-slot', title: 'JD Athletics', category: 'sport',
     hook: 'L/R mash: sprint, jump, throw.',
     aliases: 'athletics track field sprint running run 100m 400m hurdles long jump javelin olympics medal tournament spikes', saveKey: 'jd-athletics-v1', isNew: true },
-  { id: 'bowling', slot: 12, cardId: 'bowling-card', title: 'JD Bowling', category: 'sport',
+  { id: 'bowling', slot: 12, cardId: 'bowling-card', slotId: 'bowling-slot', title: 'JD Bowling', category: 'sport',
     hook: 'Real 3D lanes, strike and spare.', aliases: 'bowling ten pin tenpin strike spare lane bowling alley 300', saveKey: 'jd-bowling-v1', isNew: true },
 ];
 
@@ -150,20 +150,27 @@ function progressFor(id, s) {
 }
 
 // saves: { [gameId]: parsedSaveOrNull } — missing/corrupt saves read as fresh.
-export function hubState(saves = {}, home = {}) {
-  const games = GAMES.map(g => ({ ...g, ...progressFor(g.id, saves[g.id]) }));
+// failedIds: games whose module failed to load (partial-load defect). They
+// stay in `games` flagged `failed` so the hub can show an unavailable slot,
+// but they never count as ready, never win Continue, and are excluded from
+// search/category results by filterGames.
+export function hubState(saves = {}, home = {}, failedIds = []) {
+  const failed = new Set(failedIds);
+  const games = GAMES.map(g => ({ ...g, ...progressFor(g.id, saves[g.id]), failed: failed.has(g.id) }));
+  const readyGames = games.filter(g => !g.failed);
   const wins = games.reduce((t, g) => t + g.wins, 0);
-  const champions = games.filter(g => g.champion).length;
+  const champions = readyGames.filter(g => g.champion).length;
   const streak = num(saves['drag-racer']?.economy?.streak);
-  // Continue: last played if known, else the game with most progress that
-  // isn't finished, else Pool (Smash) if it has coins, else Drag Racer.
-  let cont = games.find(g => g.id === home?.lastGame) || null;
+  // Continue: last played if known and loaded, else the loaded game with
+  // most progress that isn't finished, else the first loaded game. A failed
+  // last-played game must never be advertised with a dead Continue button.
+  let cont = readyGames.find(g => g.id === home?.lastGame) || null;
   if (!cont) {
-    const inProgress = games.filter(g => g.fraction > 0 && g.fraction < 1)
+    const inProgress = readyGames.filter(g => g.fraction > 0 && g.fraction < 1)
       .sort((a, b) => b.fraction - a.fraction);
-    cont = inProgress[0] || games[0];
+    cont = inProgress[0] || readyGames[0] || games[0];
   }
-  return { games, wins, champions, streak, continueGame: cont };
+  return { games, readyGames, readyCount: readyGames.length, wins, champions, streak, continueGame: cont };
 }
 
 // Search normalisation: case/punctuation-insensitive, so "8-ball", "8 ball"
@@ -175,6 +182,7 @@ const normSearch = v => String(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ')
 export function filterGames(games, query = '', category = 'all') {
   const tokens = normSearch(query).split(' ').filter(Boolean);
   return games.filter(g => {
+    if (g.failed) return false; // unavailable games are never search/category results
     if (category === 'new' && !g.isNew) return false;
     if (category !== 'all' && category !== 'new' && g.category !== category) return false;
     if (!tokens.length) return true;
@@ -188,4 +196,16 @@ export function filterGames(games, query = '', category = 'all') {
 export function normaliseHome(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   return { lastGame: GAMES.some(g => g.id === s.lastGame) ? s.lastGame : null };
+}
+
+// No-FOUC boot reveal decision (pure, so the partial-load path is testable
+// without a DOM): reveal once every slot is accounted for — decorated ready
+// card or marked-unavailable failed slot — and the hero car art has landed
+// or the dealership module has settled (loaded or failed) trying. A failed
+// module therefore reveals as soon as everything has settled, instead of
+// holding the boot screen for the full 5s head fallback.
+export function hubBootReady({ cardCount, totalGames, decoratedCount, heroReady, dealershipSettled }) {
+  return cardCount === totalGames
+    && decoratedCount >= totalGames
+    && (heroReady || dealershipSettled);
 }

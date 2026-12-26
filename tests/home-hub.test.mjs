@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GAMES, CATEGORIES, hubState, filterGames, normaliseHome } from '../public/home-model.mjs';
+import { GAMES, CATEGORIES, hubState, filterGames, normaliseHome, hubBootReady } from '../public/home-model.mjs';
 
 const read = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
@@ -111,10 +111,11 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   assert.match(read('physics-v2.js'), /new URL\('home\.js',document\.currentScript\.src\)/);
   const home = read('home.js');
   assert.match(home, /MutationObserver/);
-  assert.match(home, /YOUR ARCADE · \$\{state\.games\.length\} GAMES/);
+  assert.match(home, /YOUR ARCADE · \$\{state\.readyCount\} GAMES/);
   assert.match(home, /bowling: 'hub-art-bowling'/);
   assert.match(html,/YOUR ARCADE · 12 GAMES/);
-  assert.match(home, /card\?\.click\(\)/); // Continue reuses the card's own wiring
+  assert.match(home, /card\.click\(\)/); // Continue reuses the card's own wiring
+  assert.match(home, /card\.dataset\.hubFailed/); // ...but never silently on a failed game
   // Hub only writes its own last-played key and the shared mute key.
   const writes = [...home.matchAll(/localStorage\.setItem\((\w+)/g)].map(m => m[1]);
   assert.deepEqual(writes.sort(), ['HOME_SAVE_KEY', 'SOUND_KEY']);
@@ -150,7 +151,56 @@ test('landing has no FOUC: boot screen hides hub until every card is ready', () 
   assert.match(html, /<noscript>[\s\S]*#hub-boot\{display:none\}/);
   const home = read('home.js');
   assert.match(home, /!grid\.querySelector\('\.soon'\)/);
-  assert.match(home, /every\(c => c\.dataset\.hubGame\)/);
+  assert.match(home, /hubBootReady\(/);
   assert.match(home, /classList\.add\('hub-ready'\)/);
   assert.match(home, /getElementById\('hub-boot'\)\?\.remove\(\)/);
+  // Partial-load: loader tracks module failure, hub reacts to it.
+  const loader = read('physics-v2.js');
+  assert.match(loader, /script\.onerror=/);
+  assert.match(loader, /__jdHubModules/);
+  assert.match(loader, /jd:module-settled/);
+  assert.match(home, /jd:module-settled/);
+  assert.match(home, /hub-failed/);
+  assert.match(home, /clearInterval\(bootTimer\)/);
+  assert.match(read('home.css'), /\.card\.hub-failed/);
+  assert.match(html, /id="flappy-slot"/);
+});
+
+test('partial load: failed game is not ready, not Continue, not in search/categories', () => {
+  // Sparky repro: Bowling module fails, lastGame=bowling.
+  const s = hubState({ bowling: { games: 3, best: 200 }, pool: { coins: 500, unlocked: 2 } },
+    { lastGame: 'bowling' }, ['bowling']);
+  assert.equal(s.readyCount, 11);
+  assert.equal(s.games.find(g => g.id === 'bowling').failed, true);
+  assert.notEqual(s.continueGame.id, 'bowling');
+  assert.equal(s.continueGame.id, 'pool'); // furthest-progress loaded game
+  assert.equal(filterGames(s.games, 'bowling', 'all').length, 0);
+  assert.equal(filterGames(s.games, '', 'sport').some(g => g.id === 'bowling'), false);
+  assert.equal(filterGames(s.games, '', 'all').length, 11);
+  // No saves at all: Continue falls back to Drag Racer, never the failed game.
+  assert.equal(hubState({}, { lastGame: 'bowling' }, ['bowling']).continueGame.id, 'drag-racer');
+  // Champions denominator follows ready games.
+  const champ = hubState({ bowling: { games: 1, best: 300 } }, {}, ['bowling']);
+  assert.equal(champ.champions, 0);
+  // Normal load is unchanged.
+  const ok = hubState({}, { lastGame: 'bowling' }, []);
+  assert.equal(ok.readyCount, 12);
+  assert.equal(ok.continueGame.id, 'bowling');
+  assert.deepEqual(filterGames(ok.games, 'bowling', 'all').map(g => g.id), ['bowling']);
+  // Every game knows its placeholder slot id (flappy included).
+  assert.deepEqual(GAMES.map(g => g.slotId), [null, 'flappy-slot', 'badge-breaker-slot',
+    'penalty-slot', 'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot',
+    'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot']);
+});
+
+test('boot reveal waits for settled modules, not the 5s fallback, on failure', () => {
+  const base = { cardCount: 12, totalGames: 12, decoratedCount: 12, heroReady: true, dealershipSettled: true };
+  assert.equal(hubBootReady(base), true);
+  // One slot still an undecorated placeholder: keep the boot screen (no flash).
+  assert.equal(hubBootReady({ ...base, decoratedCount: 11 }), false);
+  // Hero art missing but dealership settled (failed): reveal anyway.
+  assert.equal(hubBootReady({ ...base, heroReady: false, dealershipSettled: true }), true);
+  // Hero art missing and dealership still loading: wait.
+  assert.equal(hubBootReady({ ...base, heroReady: false, dealershipSettled: false }), false);
+  assert.equal(hubBootReady({ ...base, cardCount: 11 }), false);
 });

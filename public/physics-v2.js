@@ -132,74 +132,49 @@
     .key-hints{display:none!important}
   }`;
   // Keep dealership assets on the same base path and deployment version as this game.
-  const homeScript=document.createElement('script');
-  const homeUrl=new URL('home.js',document.currentScript.src);
-  homeUrl.search=new URL(document.currentScript.src).search;
-  homeScript.type='module';homeScript.src=homeUrl.href;
-  document.head.appendChild(homeScript);
-  const dealershipScript=document.createElement('script');
-  const dealershipUrl=new URL('./dealership.js',document.currentScript.src);
-  dealershipUrl.search=new URL(document.currentScript.src).search;
-  dealershipScript.type='module';dealershipScript.src=dealershipUrl.href;
-  document.head.appendChild(dealershipScript);
-  // Separate game module: no garage or drivetrain state is shared.
-  const flappyScript=document.createElement('script');
-  const flappyUrl=new URL('flappy-king.js',document.currentScript.src);
-  flappyUrl.search=new URL(document.currentScript.src).search;
-  flappyScript.type='module';flappyScript.src=flappyUrl.href;
-  document.head.appendChild(flappyScript);
-  const badgeScript=document.createElement('script');
-  const badgeUrl=new URL('badge-breaker.js',document.currentScript.src);
-  badgeUrl.search=new URL(document.currentScript.src).search;
-  badgeScript.type='module';badgeScript.src=badgeUrl.href;
-  document.head.appendChild(badgeScript);
-  const penaltyScript=document.createElement('script');
-  const penaltyUrl=new URL('penalty.js',document.currentScript.src);
-  penaltyUrl.search=new URL(document.currentScript.src).search;
-  penaltyScript.type='module';penaltyScript.src=penaltyUrl.href;
-  document.head.appendChild(penaltyScript);
-  const pubScript=document.createElement('script');
-  const pubUrl=new URL('pub-tycoon.js',document.currentScript.src);
-  pubUrl.search=new URL(document.currentScript.src).search;
-  pubScript.type='module';pubScript.src=pubUrl.href;
-  document.head.appendChild(pubScript);
-  const dartsScript=document.createElement('script');
-  const dartsUrl=new URL('darts-501.js',document.currentScript.src);
-  dartsUrl.search=new URL(document.currentScript.src).search;
-  dartsScript.type='module';dartsScript.src=dartsUrl.href;
-  document.head.appendChild(dartsScript);
-  const poolScript=document.createElement('script');
-  const poolUrl=new URL('pool.js',document.currentScript.src);
-  poolUrl.search=new URL(document.currentScript.src).search;
-  poolScript.type='module';poolScript.src=poolUrl.href;
-  document.head.appendChild(poolScript);
-  const chessScript=document.createElement('script');
-  const chessUrl=new URL('chess.js',document.currentScript.src);
-  chessUrl.search=new URL(document.currentScript.src).search;
-  chessScript.type='module';chessScript.src=chessUrl.href;
-  document.head.appendChild(chessScript);
-  const boxingScript=document.createElement('script');
-  const boxingUrl=new URL('boxing.js',document.currentScript.src);
-  boxingUrl.search=new URL(document.currentScript.src).search;
-  boxingScript.type='module';boxingScript.src=boxingUrl.href;
-  document.head.appendChild(boxingScript);
-  const golfScript=document.createElement('script');
-  const golfUrl=new URL('golf.js',document.currentScript.src);
-  golfUrl.search=new URL(document.currentScript.src).search;
-  golfScript.type='module';golfScript.src=golfUrl.href;
-  document.head.appendChild(golfScript);
-  const athleticsScript=document.createElement('script');
-  const athleticsUrl=new URL('athletics.js',document.currentScript.src);
-  athleticsUrl.search=new URL(document.currentScript.src).search;
-  athleticsScript.type='module';athleticsScript.src=athleticsUrl.href;
-  document.head.appendChild(athleticsScript);
-  const bowlingScript=document.createElement('script');
+  // Module failure tracking (partial-load fix): every injected module reports
+  // loaded/failed into a shared registry + a 'jd:module-settled' event, so
+  // home.js can reveal promptly once all modules have settled, mark failed
+  // slots unavailable, and keep Continue/search/counts honest — instead of
+  // holding the boot screen for the full 5s head fallback with a dead
+  // COMING SOON slot. Ids match home-model game ids where a game is involved.
+  const hubModules=globalThis.__jdHubModules??={settled:{},failed:[],expected:[]};
+  hubModules.expected=['home','dealership','flappy-king','badge-breaker','penalty','pub-tycoon','darts','pool','kings-game','boxing','golf','athletics','bowling'];
+  const loadHubModule=(id,url)=>{
+    if(!url.search)url.search=new URL(document.currentScript.src).search;
+    const script=document.createElement('script');
+    script.type='module';script.src=url.href;
+    const settle=ok=>{
+      if(id in hubModules.settled)return;
+      hubModules.settled[id]=ok;
+      if(!ok&&!hubModules.failed.includes(id))hubModules.failed.push(id);
+      document.dispatchEvent(new CustomEvent('jd:module-settled',{detail:{id,ok}}));
+      // If the hub module itself failed, nothing else will reveal the page
+      // promptly — drop the boot screen now rather than after 5s.
+      if(!ok&&id==='home'){document.documentElement?.classList.add('hub-ready');document.getElementById('hub-boot')?.remove();}
+    };
+    script.onload=()=>settle(true);
+    script.onerror=()=>settle(false);
+    document.head.appendChild(script);
+  };
+  loadHubModule('home',new URL('home.js',document.currentScript.src));
+  loadHubModule('dealership',new URL('./dealership.js',document.currentScript.src));
+  // Separate game modules: no garage or drivetrain state is shared.
+  loadHubModule('flappy-king',new URL('flappy-king.js',document.currentScript.src));
+  loadHubModule('badge-breaker',new URL('badge-breaker.js',document.currentScript.src));
+  loadHubModule('penalty',new URL('penalty.js',document.currentScript.src));
+  loadHubModule('pub-tycoon',new URL('pub-tycoon.js',document.currentScript.src));
+  loadHubModule('darts',new URL('darts-501.js',document.currentScript.src));
+  loadHubModule('pool',new URL('pool.js',document.currentScript.src));
+  loadHubModule('kings-game',new URL('chess.js',document.currentScript.src));
+  loadHubModule('boxing',new URL('boxing.js',document.currentScript.src));
+  loadHubModule('golf',new URL('golf.js',document.currentScript.src));
+  loadHubModule('athletics',new URL('athletics.js',document.currentScript.src));
   const bowlingUrl=new URL('bowling.js',document.currentScript.src);
   // Versioned so phones cannot keep a cached pre-fix bowling module;
   // bowling.js propagates the query to its model/renderer/css imports.
   bowlingUrl.search='?v=20261224-grounded-pins';
-  bowlingScript.type='module';bowlingScript.src=bowlingUrl.href;
-  document.head.appendChild(bowlingScript);
+  loadHubModule('bowling',bowlingUrl);
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');

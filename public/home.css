@@ -107,3 +107,11 @@
   #home .hub-nav button{padding:9px 20px}
 }
 @media(prefers-reduced-motion:reduce){#home .games .card{transition:none}}
+/* Partial-load failure: unavailable slot with tap-to-retry. Same card box
+   as ready games (grid/phone layout unchanged), clearly not playable. */
+#home .games .card.hub-failed{border-style:dashed;border-color:rgba(255,106,26,.55);cursor:pointer}
+#home .games .card.hub-failed .hub-art{filter:grayscale(.85) brightness(.55)}
+#home .games .card.hub-failed h2{color:#c8d5e8}
+#home .games .card.hub-failed .hub-card-progress{color:#ff9a66}
+#home .games .card.hub-failed strong{background:var(--hub-o);color:#fff}
+#home .hub-continue-btn:disabled{opacity:.55;cursor:default;box-shadow:none}
