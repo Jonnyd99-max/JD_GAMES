@@ -220,3 +220,12 @@ stamina. A second knockdown is an arcade TKO. Points are total damage plus
 ten per knockdown. The existing v1 record, unlocked bouts and training persist.
 Rivals learn consecutive repeated moves and visibly read single-button spam;
 varying punches or landing an earned counter breaks this predictable defence.
+
+### JD Golf
+Original 1v1 tour golf: pull back for power, aim with a guide, stop the timing
+needle in the ring. Wind, spin, hazards and furthest-from-pin turn order;
+tied holes go to a closest-to-pin shootout. Four tours (entry coins, prizes,
+trophies) against AI rivals. Club shop upgrades driver/wood/iron/wedge/putter;
+equipment (gloves, shoes, hat, shirt, bag, balls) raises player attributes
+(accuracy, power, wind resistance, spin, guide, putting). All earnable by
+playing; save `jd-golf-v1`, shared sound mute.
