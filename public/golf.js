@@ -157,7 +157,9 @@ function renderPowerGuide(){
  const target=G.powerGuide;
  marker.hidden=!target.available;
  if(!target.available){label.textContent='Aim away from water';return}
- const lo=Math.max(M.minShotPower(G.club),target.power-M.POWER_ZONE),hi=Math.min(M.MAX_SHOT_POWER,target.power+M.POWER_ZONE);
+ // Green zone is the model's safe contiguous bounds around the optimum
+ // (never reaching into water at centred timing), not a fixed-width band.
+ const lo=target.zoneLo??Math.max(M.minShotPower(G.club),target.power-M.POWER_ZONE),hi=target.zoneHi??Math.min(M.MAX_SHOT_POWER,target.power+M.POWER_ZONE);
  marker.style.left=pct(lo)+'%';marker.style.width=pct(hi-lo)+'%';
  const on=G.power>=lo-1e-8&&G.power<=hi+1e-8;
  meter.classList.toggle('on-target',on);

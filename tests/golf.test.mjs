@@ -233,6 +233,60 @@ test('power guide avoids water and timing target is independent of selected powe
  for(const part of ['gf-power-target','gf-timing-panel','M.idealPower','needle.pos-.5','M.minShotPower(G.club)'])assert.ok(ui.includes(part),part);
 });
 
+test('regression (Sparky 27 Dec): green power zone never includes water',()=>{
+ // Hawkshead 1, Lakes seed 51 wind, tee, stock driver, aim +.04: ideal
+ // .951 is dry but .965 — inside the old fixed ±.015 band — is penalised.
+ const hole=M.HOLES[0],params={hole,from:{x:0,y:0},club:'driver',save:M.defaultSave(),
+  aim:.04,wind:{x:1.6836178397991128,y:2.228489628101457},spin:{x:0,y:0}};
+ const target=M.idealPower(params);
+ assert.ok(target.available);assert.ok(Math.abs(target.power-.951)<.001);
+ assert.equal(M.simulateShot({...params,power:.965,timing:0}).penalty,1,'fixture still penalised');
+ assert.ok(target.zoneLo<=target.power&&target.power<=target.zoneHi,'zone contains the optimum');
+ assert.ok(.965>target.zoneHi,'penalised power is outside the green zone');
+ assert.ok(target.zoneHi-target.zoneLo<2*M.POWER_ZONE,'zone shrank at the hazard boundary');
+ for(let p=target.zoneLo;p<=target.zoneHi+1e-9;p+=.0001)
+  assert.equal(M.simulateShot({...params,power:p,timing:0}).penalty,0,`zone power ${p} must be safe`);
+ // Zone stays within min/max power and is penalty-free across holes/lies.
+ const save=M.defaultSave();
+ for(const h of M.HOLES)for(let x=0;x<=h.length;x+=68)for(const aim of [-.08,0,.08]){
+  const from={x,y:0};if(M.surfaceAt(h,from)==='water')continue;
+  const d=Math.hypot(M.pinOf(h).x-x,M.pinOf(h).y);
+  const club=M.recommendClub(save,d,M.surfaceAt(h,from)==='green');
+  const q={hole:h,from,club,save,aim,wind:{x:3,y:-2},spin:{x:0,y:0}};
+  const t=M.idealPower(q);if(!t.available)continue;
+  assert.ok(t.zoneLo>=M.minShotPower(club)-1e-9&&t.zoneHi<=M.MAX_SHOT_POWER+1e-9);
+  for(let p=t.zoneLo;p<=t.zoneHi+1e-9;p+=.0005)
+   assert.equal(M.simulateShot({...q,power:p,timing:0}).penalty,0,`${h.name} zone power ${p}`);
+ }
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ assert.ok(ui.includes('target.zoneLo')&&ui.includes('target.zoneHi'),'UI renders the safe zone bounds');
+});
+
+test('regression (Sparky 27 Dec): water penalty is never scored as holed',()=>{
+ // From 2 yd past the pin the replay lie is within holing distance; the
+ // old model overwrote the penalty outcome with holed/end=pin.
+ const hole=M.HOLES[0],save=M.defaultSave();
+ const s=M.simulateShot({hole,from:{x:344,y:18},club:'wedge',save,aim:-.35,power:.17,
+  timing:0,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.equal(s.penalty,1);assert.equal(s.holed,false);
+ assert.deepEqual(s.end,{x:344,y:18},'replay from the original lie, not the pin');
+ assert.match(s.note,/Water/);assert.ok(s.splash&&M.surfaceAt(hole,s.splash)==='water');
+ // Mutual exclusion around every pin, and a genuine holed shot still counts.
+ for(const h of M.HOLES){const pin=M.pinOf(h);
+  for(let dx=-6;dx<=6;dx+=3)for(let dy=-6;dy<=6;dy+=3)
+   for(const club of ['wedge','putter','iron'])for(let power=.05;power<=1.15;power+=.1)
+    for(const aim of [-.35,0,.35]){
+     const r=M.simulateShot({hole:h,from:{x:pin.x+dx,y:pin.y+dy},club,save,aim,power,
+      timing:0,wind:{x:0,y:0},spin:{x:0,y:0}});
+     assert.ok(!(r.penalty&&r.holed),`${h.name} penalty+holed overlap`);
+    }}
+ const pin=M.pinOf(hole);
+ const putt=M.idealPower({hole,from:{x:pin.x-8,y:pin.y},club:'putter',save,aim:0,wind:{x:0,y:0},spin:{x:0,y:0}});
+ assert.ok(putt.holed);
+ assert.equal(M.simulateShot({hole,from:{x:pin.x-8,y:pin.y},club:'putter',save,aim:0,
+  power:putt.power,timing:0,wind:{x:0,y:0},spin:{x:0,y:0}}).holed,true);
+});
+
 test('clubhouse routes each destination into its own catalogue and illustrated tiers',async()=>{
  const {itemArt,tourArt}=await import('../public/golf-shop-art.mjs');
  const items=[...M.CLUB_TYPES.map(c=>c.id),...M.EQUIPMENT.map(e=>e.slot)];
