@@ -135,7 +135,10 @@ export function simulateShot({hole,from,aim=0,power=.85,timing=0,club='iron',sav
   else if (endSurface==='trees') note='In the trees — tricky lie';
   else if (endSurface==='bunker') note='In the bunker';
   const distToPin=Math.hypot(final.x-pin.x,final.y-pin.y);
-  const holed=distToPin<=(club==='putter'?1.1:2.2)&&Math.abs(power- (club==='putter'?Math.hypot(pin.x-from.x,pin.y-from.y)/cs.carry:power))<.35;
+  // Water and holed are mutually exclusive: a penalty replays from the
+  // original lie, which may itself be within holing distance of the pin
+  // (Sparky, 27 Dec: from 2 yd past the pin a water shot scored holed).
+  const holed=!penalty&&distToPin<=(club==='putter'?1.1:2.2)&&Math.abs(power- (club==='putter'?Math.hypot(pin.x-from.x,pin.y-from.y)/cs.carry:power))<.35;
   if (holed) { final={...pin}; note='Holed!'; }
   // Guide path: sampled flight arc for UI (height in yards, exaggerated).
   const path=[]; for(let i=0;i<=20;i++){const t=i/20;path.push({x:from.x+(land.x-from.x)*t,y:from.y+(land.y-from.y)*t,h:Math.sin(t*Math.PI)*carry*.16*cs.loft});}
@@ -171,7 +174,26 @@ export function idealPower(params) {
     for(let n=-10;n<=10;n++)consider(clamp(best.power+n/1000,min,max));
   }
   const best=(extra&&extra.holed&&!normal?.holed)?extra:normal||extra;
-  return best?{...best,available:true}:{power:1,remaining:null,holed:false,available:false};
+  if(!best)return {power:1,remaining:null,holed:false,available:false,zoneLo:null,zoneHi:null};
+  // Safe green zone: the contiguous penalty-free interval around the
+  // optimum, capped at ±POWER_ZONE and at min/max power. A fixed-width
+  // band can reach into water (Sparky, 27 Dec: ideal .951 dry, in-band
+  // .965 penalised), so scan outward at centred timing until the first
+  // penalty and stop the zone at the last safe power before it. The zone
+  // only promises safety at centred timing; the timing meter is separate.
+  const safe=p=>!simulateShot({...params,power:p,timing:0}).penalty;
+  const bound=dir=>{
+    const edge=clamp(best.power+dir*POWER_ZONE,min,max);
+    let last=best.power;
+    for(let p=best.power+dir*.0005;dir>0?p<=edge+1e-9:p>=edge-1e-9;p+=dir*.0005){
+      const q=clamp(p,min,max);
+      if(!safe(q))break;
+      last=q;
+      if(q===edge)break;
+    }
+    return last;
+  };
+  return {...best,available:true,zoneLo:bound(-1),zoneHi:bound(1)};
 }
 export function aiShot({hole,from,skill=.5,wind,rng=Math.random,save}) {
   const pin=pinOf(hole), dist=Math.hypot(pin.x-from.x,pin.y-from.y);
