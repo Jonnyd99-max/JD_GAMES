@@ -436,3 +436,21 @@ test('regression: water penalty cannot push strokes past the cap',()=>{
  const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
  assert.ok(ui.includes('M.nextStrokes(side.strokes,shot.penalty)'),'UI applyShot uses capped strokes');
 });
+
+test('short landscape match has viewport-fit course and independent controls, not scrollable portrait stack', () => {
+ const ui=readFileSync(new URL('../public/golf.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/golf.css',import.meta.url),'utf8');
+ assert.match(ui,/<div class="gf-course"><div class="gf-stage">/);
+ assert.match(ui,/<div class="gf-side"><div class="gf-power-label">/);
+ assert.match(css,/\.gf-course,\.gf-side\{display:contents\}/);
+ const short=css.slice(css.indexOf('/* On a short landscape phone'));
+ assert.match(short,/@media\(orientation:landscape\) and \(max-height:600px\)/);
+ assert.match(short,/#golf:not\(\.hide\):has\(\.gf-play:not\(\[hidden\]\)\)/);
+ assert.match(short,/height:100dvh;min-height:0/);
+ assert.match(short,/grid-area:3\/1;display:grid;place-items:center/);
+ assert.match(short,/grid-area:2\/2\/5\/3;display:flex/);
+ assert.match(short,/width:min\(100cqw,calc\(100cqh \* 1\.71875\)\);aspect-ratio:1100 \/ 640/);
+ assert.match(short,/\.gf-timing-panel\[hidden\]\{display:block;visibility:hidden;pointer-events:none\}/);
+ assert.match(ui,/observer\.observe\(canvas\)/);
+ assert.match(ui,/if\(G&&!panel\.classList\.contains\('hide'\)&&!\$\('\.gf-play'\)\.hidden\)safeDraw\(\)/);
+});

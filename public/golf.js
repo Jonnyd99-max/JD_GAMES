@@ -17,13 +17,13 @@ panel.innerHTML=`<header><button class="gf-btn" data-gf="home">‹ JD GAMES</but
 <div class="gf-play" hidden><div class="gf-top"><button class="gf-btn" data-gf="menu">‹ TOURS</button><span class="gf-round"></span><button class="gf-btn" data-gf="sound"></button></div>
 <div class="gf-score"><div><small>YOU</small><br><b class="gf-you">0</b><br><span class="gf-you-dist"></span></div><div><small class="gf-hole-name"></small><br><b class="gf-wind"></b><br><span class="gf-turn"></span></div><div><small class="gf-rival-name">RIVAL</small><br><b class="gf-rival">0</b><br><span class="gf-rival-dist"></span></div></div>
 <p class="gf-status" role="status" aria-live="polite"></p>
-<div class="gf-stage"><canvas class="gf-gl" width="1100" height="640" aria-hidden="true"></canvas><canvas class="gf-2d" width="1100" height="640" tabindex="0" role="application" aria-label="First-person golf hole behind the ball. Pull back on the ball to set power, pull sideways for direction, release then tap to stop the timing needle in the ring. Arrow keys aim and set power, Space starts and stops the swing."></canvas>
-<div class="gf-overlay" hidden><div class="gf-modal"><h2 class="gf-dialog-title"></h2><p class="gf-dialog-copy"></p><button class="gf-btn primary" data-gf="again">PLAY AGAIN</button> <button class="gf-btn" data-gf="menu">TOURS</button></div></div></div>
-<div class="gf-power-label"><b>SHOT POWER <span class="gf-current-power"></span></b><span class="gf-target-label"></span></div>
+<div class="gf-course"><div class="gf-stage"><canvas class="gf-gl" width="1100" height="640" aria-hidden="true"></canvas><canvas class="gf-2d" width="1100" height="640" tabindex="0" role="application" aria-label="First-person golf hole behind the ball. Pull back on the ball to set power, pull sideways for direction, release then tap to stop the timing needle in the ring. Arrow keys aim and set power, Space starts and stops the swing."></canvas>
+<div class="gf-overlay" hidden><div class="gf-modal"><h2 class="gf-dialog-title"></h2><p class="gf-dialog-copy"></p><button class="gf-btn primary" data-gf="again">PLAY AGAIN</button> <button class="gf-btn" data-gf="menu">TOURS</button></div></div></div></div>
+<div class="gf-side"><div class="gf-power-label"><b>SHOT POWER <span class="gf-current-power"></span></b><span class="gf-target-label"></span></div>
 <div class="gf-meter gf-power-meter" role="meter" aria-label="Selected shot power" aria-valuemin="0" aria-valuemax="115"><i class="gf-power-fill"></i><div class="gf-power-target"></div><div class="gf-power-line"></div></div>
 <div class="gf-timing-panel" hidden><div class="gf-power-label"><b>SWING TIMING</b><span>STOP IN GREEN</span></div><div class="gf-meter gf-timing-meter" aria-hidden="true"><div class="gf-ring"></div><div class="gf-needle" hidden></div></div></div>
 <div class="gf-controls"><div><div class="gf-clubs"></div><div class="gf-spin" style="margin-top:8px"><span>Spin:</span></div></div>
-<button class="gf-btn primary" data-gf="swing" style="font-size:20px;padding:16px 24px">SWING</button></div>
+<button class="gf-btn primary" data-gf="swing" style="font-size:20px;padding:16px 24px">SWING</button></div></div>
 <p class="gf-note">Pull back on the ball = power, pull sideways = direction (slingshot) · release, then tap/SWING to stop needle in green timing zone · ←→ aim, ↑↓ power, Space swing/stop. Overpower (red) sprays if timing is off.</p></div>`;
 document.body.appendChild(panel);
 const $=s=>panel.querySelector(s),canvas=$('.gf-2d'),ctx=canvas.getContext('2d'),glCanvas=$('.gf-gl');
@@ -63,8 +63,16 @@ function safeDraw(...args){
   // A visual error must not strand a match in its flight phase.
   try{draw(...args);}catch(e){console.error('Golf render:',e);}
 }
+// Layout changes (rotation/browser bars) must redraw the same course and
+// overlay without resetting the match or timing needle.
+if(typeof ResizeObserver!=='undefined'){
+ const observer=new ResizeObserver(()=>{
+  if(G&&!panel.classList.contains('hide')&&!$('.gf-play').hidden)safeDraw();
+ });
+ observer.observe(canvas);
+}
 function show(id,page='clubhouse'){if(id==='play')ensure3d();document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));panel.classList.remove('hide');
- $('.gf-menu').hidden=id!=='menu';$('.gf-play').hidden=id!=='play';if(id==='menu'){menuView=page;selectedItem=null;renderMenu();window.scrollTo(0,0);}}
+ $('.gf-menu').hidden=id!=='menu';$('.gf-play').hidden=id!=='play';if(id==='menu'){menuView=page;selectedItem=null;renderMenu();window.scrollTo(0,0);}else if(id==='play')window.scrollTo(0,0);}
 function goHome(){cancelMatch();panel.classList.add('hide');document.getElementById('home')?.classList.remove('hide')}
 function soundLabels(){panel.querySelectorAll('[data-gf="sound"]').forEach(b=>b.textContent=muted?'🔇 SOUND OFF':'🔊 SOUND ON')}
 document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail?.muted;soundLabels()});

@@ -89,3 +89,73 @@
 .gf-stage .gf-2d{position:relative;z-index:2}
 .gf-stage.gl-on .gf-2d{background:transparent}
 .gf-stage .gf-overlay{z-index:3}
+
+/* Match-only layout wrappers: no change to portrait, desktop or clubhouse. */
+.gf-course,.gf-side{display:contents}
+
+/* On a short landscape phone, use the viewport rather than a width-derived
+   canvas height. The left course keeps its original 1100:640 aspect ratio;
+   the separate right rail keeps both shot guides and Swing in thumb reach.
+   Only the active match is fitted, so shop/tournament pages still scroll. */
+@media(orientation:landscape) and (max-height:600px) and (min-width:500px){
+ #golf:not(.hide):has(.gf-play:not([hidden])){
+  height:100dvh;min-height:0;padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(238px,1fr);
+  grid-template-rows:34px auto minmax(0,1fr) auto;gap:4px 8px;
+  background:radial-gradient(ellipse at 30% 30%,#162e23,#090f13 80%);
+ }
+ #golf:has(.gf-play:not([hidden]))>header{
+  grid-area:1/1;min-width:0;padding:0 0 3px;letter-spacing:.5px;gap:6px
+ }
+ #golf:has(.gf-play:not([hidden]))>header b{font-size:18px;white-space:nowrap}
+ #golf:has(.gf-play:not([hidden]))>header .gf-eyebrow{font-size:9px;letter-spacing:.3px}
+ #golf .gf-play:not([hidden]){display:contents}
+ #golf .gf-play .gf-top{
+  grid-area:1/2;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  gap:4px;margin:0;min-width:0;font-size:10px;text-align:center;line-height:1.12
+ }
+ #golf .gf-play .gf-top .gf-btn,#golf:has(.gf-play:not([hidden]))>header .gf-btn{
+  padding:6px 7px;font-size:10px;min-height:32px;white-space:nowrap
+ }
+ #golf .gf-play .gf-score{grid-area:2/1;display:grid;grid-template-columns:1fr 1.8fr 1fr;gap:4px;margin:0;min-width:0}
+ #golf .gf-play .gf-score>div{min-width:0;padding:3px 4px;border-radius:9px;line-height:1.12}
+ #golf .gf-play .gf-score br{display:none}
+ #golf .gf-play .gf-score small,#golf .gf-play .gf-score span{display:block;font-size:10px;overflow-wrap:anywhere}
+ #golf .gf-play .gf-score b{display:block;font-size:17px}
+ #golf .gf-play .gf-status{grid-area:4/1;margin:0;min-height:0;font-size:11px;line-height:1.2;align-self:center;text-align:center;color:#d9ece2;overflow-wrap:anywhere}
+ #golf .gf-play .gf-course{grid-area:3/1;display:grid;place-items:center;min-width:0;min-height:0;container-type:size}
+ #golf .gf-play .gf-stage{width:min(100cqw,calc(100cqh * 1.71875));aspect-ratio:1100 / 640;border-radius:10px}
+ #golf .gf-play .gf-stage .gf-2d{width:100%;height:100%;aspect-ratio:1100 / 640;border:0;border-radius:0}
+ #golf .gf-play .gf-side{
+  grid-area:2/2/5/3;display:flex;flex-direction:column;justify-content:center;
+  min-width:0;min-height:0;gap:4px;padding:6px;border-radius:12px;
+  border:1px solid #354d40;background:linear-gradient(145deg,#162922,#101a24)
+ }
+ #golf .gf-play .gf-power-label{margin:0;font-size:11px;letter-spacing:0;gap:4px}
+ #golf .gf-play .gf-meter{margin:2px 0;height:16px}
+ #golf .gf-play .gf-power-meter{height:20px}
+ #golf .gf-play .gf-timing-panel[hidden]{display:block;visibility:hidden;pointer-events:none}
+ #golf .gf-play .gf-controls{display:flex;flex-direction:column;gap:5px;align-items:stretch;margin:0;min-width:0}
+ #golf .gf-play .gf-clubs,#golf .gf-play .gf-spin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #golf .gf-play .gf-spin{margin-top:4px!important}
+ #golf .gf-play .gf-spin>span{font-size:11px;align-self:center;text-align:center}
+ #golf .gf-play .gf-clubs .gf-btn,#golf .gf-play .gf-spin .gf-btn{
+  min-height:31px;padding:3px 2px;font-size:11px;line-height:1.1;overflow-wrap:anywhere;border-radius:7px
+ }
+ #golf .gf-play [data-gf="swing"]{font-size:18px!important;padding:5px 8px!important;min-height:44px;width:100%}
+ #golf .gf-play>.gf-note{display:none}
+ #golf .gf-play .gf-modal{padding:7px 10px;margin:3px;max-width:95%;max-height:100%;overflow:auto;border-radius:10px;font-size:11px}
+ #golf .gf-play .gf-modal h2{font-size:18px;margin:3px 0}
+ #golf .gf-play .gf-modal p{margin:4px 0}
+ #golf .gf-play .gf-modal .gf-btn{font-size:11px;padding:6px 10px;min-height:32px}
+}
+@media(orientation:landscape) and (max-height:330px) and (min-width:500px){
+ #golf:not(.hide):has(.gf-play:not([hidden])){grid-template-rows:32px auto minmax(0,1fr) auto;gap:3px 6px}
+ #golf .gf-play .gf-side{padding:4px;gap:2px}
+ #golf .gf-play .gf-controls{gap:3px}
+ #golf .gf-play .gf-clubs,#golf .gf-play .gf-spin{gap:3px}
+ #golf .gf-play .gf-clubs .gf-btn,#golf .gf-play .gf-spin .gf-btn{min-height:28px;font-size:10px}
+ #golf .gf-play .gf-meter{height:13px;margin:1px 0}
+ #golf .gf-play .gf-power-meter{height:17px}
+ #golf .gf-play [data-gf="swing"]{min-height:40px}
+}
