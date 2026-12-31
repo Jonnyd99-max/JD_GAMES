@@ -1,9 +1,10 @@
 const asset=name=>{const u=new URL(name,import.meta.url);u.search=new URL(import.meta.url).search;return u.href};
 const M=await import(asset('pool-model.mjs'));
+const Audio=await import(asset('pool-audio.mjs'));
 const css=document.createElement('link');css.rel='stylesheet';css.href=asset('pool.css');document.head.appendChild(css);
 
 let save=M.normaliseSave(),storageNote='',active=false;
-let muted=false,audioCtx=null,masterGain=null;
+let muted=false,audioCtx=null,masterGain=null,poolAudio=null;
 try{muted=localStorage.getItem('jd-sound-muted')==='true'}catch{}
 try{save=M.normaliseSave(JSON.parse(localStorage.getItem(M.SAVE_KEY)||'null'))}
 catch{storageNote='Browser save unavailable; progress lasts this session only.'}
@@ -12,26 +13,18 @@ function ensureAudio(){
  if(muted)return null;
  try{
   const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return null;
-  if(!audioCtx){audioCtx=new Context();masterGain=audioCtx.createGain();masterGain.gain.value=.22;
-   const comp=audioCtx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=12;
-   masterGain.connect(comp);comp.connect(audioCtx.destination)}
-  if(audioCtx.state==='suspended')audioCtx.resume();
+  if(!audioCtx){audioCtx=new Context();masterGain=audioCtx.createGain();masterGain.gain.value=.72;
+   const comp=audioCtx.createDynamicsCompressor();comp.threshold.value=-15;comp.ratio.value=8;
+   comp.attack.value=.002;comp.release.value=.08;
+   masterGain.connect(comp);comp.connect(audioCtx.destination);
+   poolAudio=Audio.createPoolAudio(audioCtx,masterGain)}
+  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
   return audioCtx;
  }catch{return null}
 }
-function tone(freq,{dur=.1,type='triangle',gain=.3,delay=0,slideTo=0}={}){
- const ctx=ensureAudio();if(!ctx)return;
- try{const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();
-  o.type=type;o.frequency.setValueAtTime(freq,t);
-  if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(30,slideTo),t+dur);
-  g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
-  o.connect(g);g.connect(masterGain);o.start(t);o.stop(t+dur+.02)}catch{}
+function impactSound(sound){
+ if(ensureAudio())try{poolAudio.play(sound)}catch{}
 }
-const clickSound=f=>tone(1900,{dur:.045,type:'square',gain:Math.min(.4,.08+f/900)});
-const cushionSound=()=>tone(180,{dur:.08,type:'sine',gain:.25,slideTo:90});
-const potSound=()=>{tone(620,{dur:.16,gain:.3,slideTo:240});tone(1240,{dur:.2,gain:.16,delay:.05})};
-const foulSound=()=>tone(196,{dur:.4,type:'sawtooth',gain:.16,slideTo:98});
-const winSound=()=>{[523,659,784,1046,1318].forEach((f,i)=>tone(f,{dur:.3,gain:.32,delay:i*.11}))};
 
 const panel=document.createElement('section');panel.id='pool';panel.className='screen hide';
 panel.innerHTML=`<header><button class="pl-btn" data-pl="home">‹ JD GAMES</button><b>8-BALL POOL</b><span class="pl-eyebrow">07 / THE CLUB</span></header>
@@ -90,7 +83,7 @@ function renderSound(){
  btn.setAttribute('aria-label',muted?'Turn sound on for all games':'Turn sound off for all games');
  btn.setAttribute('aria-pressed',String(!muted));
 }
-document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
+document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;if(muted)poolAudio?.stopAll();renderSound()});
 let runCue=null;const equippedCue=()=>runCue||M.cueById(save.equippedCue);
 function renderMenu(){
  const st=save.stats,cue=equippedCue();
@@ -121,7 +114,7 @@ let match=null,phase='idle',aimAngle=0,power=.45,spin={x:0,y:0},anim=null,timers
 let mode='match',smash=null,smashTimer=0,smashDeadline=0,smashPausedAt=0;
 let clearance=0,shotEpoch=0, replayCamera=null,strikeCue=null,shotVisual=null;
 const later=(fn,ms)=>{const t=setTimeout(fn,ms);timers.push(t);return t};
-function stopTimers(){timers.forEach(clearTimeout);timers=[]}
+function stopTimers(){timers.forEach(clearTimeout);timers=[];poolAudio?.stopAll()}
 const rival=()=>M.RIVALS[match.rivalIndex];
 const frame=()=>match.frame;
 function showMenu(){shotEpoch++;drag=null;replayCamera=null;strikeCue=null;shotVisual=null;if(mode==='smash'&&smash&&!smash.finished&&phase!=='anim')endSmash(true);
@@ -214,7 +207,6 @@ function endSmash(silent=false){
   save.smashBest={score:smash.score,ballsPotted:smash.ballsPotted,coins};
  persist();updateHud();draw();
  if(silent)return;
- if(prize.coins>=90)winSound();
  showDialog(`💥 ${prize.name.toUpperCase()} PRIZE!`,
   `${smash.score} points · ${smash.ballsPotted} balls potted · best combo ×${smash.bestCombo} · ${smash.racksCleared} rack${smash.racksCleared===1?'':'s'} cleared. You earned 🪙 ${coins} coins${equippedCue().coinBonus?' (cue bonus included)':''}. Balance: 🪙 ${save.coins}.`,
   [['smash-again','SMASH AGAIN'],['menu','LADDER & SHOP']]);
@@ -239,14 +231,10 @@ function playShot(shot,byPlayer){
  phase='anim';drag=null;const epoch=++shotEpoch;updateHud();
  const before=frame();
  const result=M.simulateShot(before,shot);shotVisual={events:result.events.filter(e=>e.type==='pot'),index:0};
- // Soundtrack from the event list, compressed to animation time.
- const frameMs=1000/60,totalMs=result.frames.length*frameMs,strikeMs=110;
- for(const e of result.events){
-  const at=e.step/240*1000*(totalMs/(result.frames.length*4/240*1000));
-  if(e.type==='click')later(()=>clickSound(e.force),strikeMs+Math.min(at,totalMs));
-  else if(e.type==='pot')later(potSound,strikeMs+Math.min(at,totalMs));
-  else if(e.type==='rail')later(cushionSound,strikeMs+Math.min(at,totalMs));
- }
+ // Play recorded physical impacts at the corresponding animation time.
+ const strikeMs=110;
+ for(const sound of Audio.shotSounds(result.events,shot.power,result.frames.length,strikeMs))
+  later(()=>{if(active&&epoch===shotEpoch&&phase==='anim')impactSound(sound)},sound.at);
  const animStart=performance.now();
  const lastPot=result.events.filter(e=>e.type==='pot'&&e.id!==0).at(-1);
  const replay=mode==='match'&&byPlayer&&lastPot&&(result.potted.filter(id=>id!==0).length>1||result.events.some(e=>e.type==='rail'&&e.step<lastPot.step))&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -310,7 +298,6 @@ function playShot(shot,byPlayer){
    save.stats.bestClearance=Math.max(save.stats.bestClearance,clearance);
    persist();
   }
-  if(applied.foul)foulSound();
   if(applied.potted.includes(8))banner(applied.state.winner===0?'BLACK DOWN! 🏆':'BLACK DOWN');
   else if(applied.legalPot&&applied.potted.length>1)banner(`${applied.potted.length} BALLS DOWN!`);
   setStatus(applied.message);
@@ -348,7 +335,6 @@ function frameOver(){
    save.stats.wins++;
    if(match.rivalIndex===M.RIVALS.length-1)save.champion=true;
    save.unlocked=Math.max(save.unlocked,Math.min(M.RIVALS.length-1,match.rivalIndex+1));
-   winSound();
   }
   persist();
   showDialog(match.winner===0?'🏆 MATCH WON!':'MATCH LOST',
@@ -606,7 +592,7 @@ panel.addEventListener('click',e=>{
  if(id==='home'){shotEpoch++;replayCamera=null;strikeCue=null;shotVisual=null;drag=null;if(mode==='smash'&&smash&&!smash.finished&&phase!=='anim')endSmash(true);stopTimers();clearInterval(smashTimer);active=false;phase='idle';runCue=null;window.show('home');card.focus({preventScroll:true})}
  else if(id==='menu'){overlay.hidden=true;showMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}
-  if(muted&&audioCtx)audioCtx.suspend();if(!muted)ensureAudio();renderSound()}
+  if(muted)poolAudio?.stopAll();if(!muted)ensureAudio();renderSound()}
  else if(id==='shoot')shoot();
  else if(id==='aim-left'&&phase==='player'&&!drag){aimAngle-=M.fineAimStep(equippedCue());scheduleDraw()}
  else if(id==='aim-right'&&phase==='player'&&!drag){aimAngle+=M.fineAimStep(equippedCue());scheduleDraw()}
