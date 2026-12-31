@@ -330,3 +330,52 @@ test('pool match layout constrains canvas in both orientations without changing 
   assert.match(css, /aspect-ratio:1080 \/ 580/);
   assert.match(css, /grid-area:2\/2\/5\/3/);
 });
+
+test('precision low power produces a true soft roll, not the old minimum-speed hit',()=>{
+ const s=frameWith([0]);place(s,0,500,250);
+ const zero=M.simulateShot(s,{angle:0,power:0});
+ const soft=M.simulateShot(s,{angle:0,power:.01});
+ const medium=M.simulateShot(s,{angle:0,power:.05});
+ assert.equal(M.ball(zero,0).x,500);
+ assert.ok(M.ball(soft,0).x-500>1&&M.ball(soft,0).x-500<10);
+ assert.ok(M.ball(medium,0).x-M.ball(soft,0).x>40);
+});
+
+test('glancing pocket jaw deflects while adjacent solid rail stays straight',()=>{
+ const jaw=frameWith([0]);place(jaw,0,530,65);
+ const normal=frameWith([0]);place(normal,0,545,65);
+ const r=M.simulateShot(jaw,{angle:-Math.PI/2,power:.4});
+ const n=M.simulateShot(normal,{angle:-Math.PI/2,power:.4});
+ assert.equal(r.events[0].jaw,true);assert.equal(n.events[0].jaw,false);
+ assert.equal(r.potted.length,0);assert.equal(n.potted.length,0);
+ assert.ok(Math.abs(M.ball(r,0).x-530)>20);assert.equal(M.ball(n,0).x,545);
+});
+
+test('preview follows actual cushion bank, contact position and cue perks',()=>{
+ const s=frameWith([0,1]);place(s,0,200,250);place(s,1,700,250);
+ const shot=M.applyCuePerks({angle:Math.atan2(-472,500)-.025,power:.8,spin:{x:0,y:0}},M.cueById('club'));
+ const result=M.simulateShot(s,shot),guide=M.shotPreview(s,shot);
+ const click=result.events.find(e=>e.type==='click');
+ assert.equal(guide.hit,1);assert.equal(guide.bank,true);
+ assert.deepEqual(guide.contact,{x:click.ax,y:click.ay});
+ assert.deepEqual(guide.incoming.at(-1),guide.contact);
+ assert.ok(guide.incoming.some(p=>p.y<19));
+ assert.deepEqual(guide.predictedPots,result.potted);
+ assert.ok(guide.target.length>1);assert.ok(guide.cueAfter.length>1);
+ const short=M.shotPreview(s,{...shot,power:.01});assert.equal(short.hit,null);
+});
+
+test('premium UI limits strike to pull gesture or explicit shoot; actual simulation used for guide',()=>{
+ const ui=readFileSync(new URL('../public/pool.js',import.meta.url),'utf8');
+ assert.match(ui,/mode:'pull'/);assert.match(ui,/mode:'aim'/);
+ assert.match(ui,/d\.mode==='pull'/);assert.match(ui,/d\.charge>=\.035\)shoot/);
+ assert.match(ui,/M\.shotPreview\(f,M\.applyCuePerks/);
+ assert.match(ui,/replayCamera/);assert.match(ui,/rollPose/);
+ assert.match(ui,/epoch!==shotEpoch/);assert.match(ui,/prefers-reduced-motion/);
+});
+
+test('AI can omit animation data with exactly the same physics outcome',()=>{
+ const s=M.newFrame();const shot={angle:0,power:.85,spin:{x:.1,y:.25}};
+ const normal=M.simulateShot(s,shot),fast=M.simulateShot(s,shot,{recordFrames:false});
+ assert.deepEqual(fast,{...normal,frames:[]});
+});

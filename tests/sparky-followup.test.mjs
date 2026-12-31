@@ -91,7 +91,7 @@ test('pool: black break, foul reasons, safety, smash guard, luck scope',()=>{
  const run2={...Pool.newSmash(),timeLeft:0};
  const cleared=Pool.applySmashShot(run2,{potted:[15],balls:Pool.rackBalls().map(b=>({...b,potted:b.id!==0}))});
  assert.equal(cleared.run.timeLeft,0,'no resurrection after expiry');
- assert.match(ui('pool.js'),/approx after contact/);
+ assert.match(ui('pool.js'),/M\.shotPreview\(f,M\.applyCuePerks/); // real simulated guide supersedes the approximate rays
  assert.match(ui('pool.js'),/smashDeadline/);
  assert.match(ui('pool.js'),/runCue/);
 });
