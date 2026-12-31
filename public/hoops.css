@@ -118,3 +118,14 @@
 @media(orientation:portrait){#hoops .hh-position button{min-height:40px}#hoops .hh-controls{gap:4px}}
 #hoops .hh-hint{top:9px;right:9px;bottom:auto;left:auto;transform:none;font-size:8px;padding:6px 8px}
 @media(orientation:landscape) and (max-height:360px){#hoops .hh-controls{gap:3px;padding:5px}#hoops .hh-meter{gap:3px;padding:5px}#hoops .hh-position button{min-height:32px}#hoops .hh-clock,#hoops .hh-pointvalue{line-height:1}}
+/* V3: read the defender's actual position, and make 3D failure recoverable. */
+#hoops .hh-shop-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 6px}
+#hoops .hh-shop-tabs .hh-btn{min-height:40px;padding:7px 5px}
+#hoops .hh-shop-progress{margin:5px 0 9px;color:#a8c1d1;font-size:11px}
+#hoops .hh-item.hh-locked{border-color:#566072;background:linear-gradient(145deg,#263140,#182435)}
+#hoops .hh-item.hh-locked small{color:#c0cbd9;line-height:1.3}
+#hoops .hh-item.hh-locked .hh-icon{opacity:.72}
+#hoops .hh-green.unreachable{background:#82949d;box-shadow:none}
+#hoops .hh-defend.in-range{border-color:#bbffce;background:linear-gradient(115deg,#95efb2,#41c48d);color:#12282a}
+#hoops .hh-court-retry{position:absolute;right:8px;top:7px;z-index:2;min-height:30px;font-size:9px;padding:5px 8px;background:#132335e6}
+#hoops .hh-preview-open{z-index:2}
