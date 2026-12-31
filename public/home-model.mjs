@@ -147,8 +147,8 @@ function progressFor(id, s) {
         detail: games ? games+' games · '+num(save.strikes)+' strikes' : '10-frame 3D bowling' };
     }
     case 'hoops': {
-      const wins=num(save.wins),rank=Math.min(2,num(save.unlocked)),best=Math.min(20,num(save.best));
-      return { label:save.champion?'Street champion 🏆':wins?wins+' wins · Court '+(rank+1)+'/3':best?'3PT best '+best+'/20':'Your first bucket awaits',fraction:save.champion?1:rank/3,wins,champion:!!save.champion,detail:'3PT best '+best+'/20 · '+fmt(save.coins)+' coins' };
+      const wins=num(save.wins),city=save.version===2?!!save.cityChampion:!!save.champion,world=save.version===2&&!!save.champion,rank=Math.min(7,Math.max(city?3:0,num(save.unlocked))),best=Math.min(20,num(save.best));
+      return { label:world?'World street champion 🏆':city?'City champion · Rival '+(rank+1)+'/8':wins?wins+' wins · Rival '+(rank+1)+'/8':best?'3PT best '+best+'/20':'Your first bucket awaits',fraction:world?1:rank/8,wins,champion:world||city,detail:'3PT best '+best+'/20 · '+num(save.titles)+' cups · '+fmt(save.coins)+' coins' };
     }
     default:
       return { label: '', fraction: 0, wins: 0, champion: false, detail: '' };

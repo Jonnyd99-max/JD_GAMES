@@ -37,7 +37,7 @@ test('duels use alternating scoring, both get equal possessions, overtime and dr
  let a=M.settle(null,r);assert.equal(a.save.unlocked,1);assert.equal(a.save.wins,1);assert.equal(a.save.matches,1);
  const b=M.settle(a.save,a.run);assert.equal(b.reward,0);
  let draw=M.newRun('duel');for(let i=0;i<10;i++)draw=M.roundScore(draw,false,M.DUEL_SPOTS[1],false);assert.ok(draw.finished);assert.equal(draw.you,draw.rival);
- let finals=M.newRun('duel',2);for(let i=0;i<7;i++)finals=M.roundScore(finals,true,M.DUEL_SPOTS[1],false);assert.equal(M.settle({...a.save,unlocked:2},finals).save.champion,true);
+ let finals=M.newRun('duel',2);for(let i=0;i<7;i++)finals=M.roundScore(finals,true,M.DUEL_SPOTS[1],false);const city=M.settle({...a.save,unlocked:2},finals).save;assert.equal(city.cityChampion,true);assert.equal(city.champion,false);assert.equal(city.unlocked,3);
 });
 test('coins and cosmetics survive reload; no double charging or insufficient purchases',()=>{
  let s=M.normaliseSave({coins:0,owned:['invalid'],equipped:{ball:'ice'}});assert.equal(s.coins,0);assert.equal(s.equipped.ball,'classic');

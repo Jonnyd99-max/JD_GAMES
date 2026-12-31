@@ -89,3 +89,32 @@
 @media(max-width:690px){#hoops .hh-courts{grid-template-columns:1fr}#hoops .hh-court{min-height:82px}#hoops .hh-hero{min-height:220px}}
 @media(orientation:portrait){#hoops:has(.hh-match:not([hidden])) .hh-shell{height:100dvh;display:flex;flex-direction:column;padding:7px 9px;padding-bottom:max(7px,env(safe-area-inset-bottom));overflow:hidden}#hoops:has(.hh-match:not([hidden])) .hh-head{padding:3px 0 6px}#hoops .hh-match{flex:1;min-height:0}#hoops .hh-play{flex:1;min-height:0;grid-template-rows:minmax(0,1fr) auto}#hoops .hh-stage{height:100%;min-height:0}#hoops .hh-controls{gap:5px;padding:7px}#hoops .hh-meter{padding:6px;gap:5px}#hoops .hh-shoot,#hoops .hh-defend{min-height:44px}#hoops .hh-head .hh-btn.ghost{min-height:32px}#hoops .hh-matchhead .hh-btn.ghost{min-height:32px}}
 @media(orientation:landscape) and (max-height:610px){#hoops:has(.hh-match:not([hidden])) .hh-shell{height:100dvh;display:flex;flex-direction:column;max-width:none;padding:4px max(7px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left));overflow:hidden}#hoops:has(.hh-match:not([hidden])) .hh-head{padding:0 0 4px}#hoops .hh-head .hh-btn.ghost,#hoops .hh-matchhead .hh-btn.ghost{min-height:28px;padding:5px 8px}#hoops .hh-match{flex:1;min-height:0;gap:5px}#hoops .hh-board{min-height:42px;padding:4px}#hoops .hh-board b{font-size:23px}#hoops .hh-board small{font-size:9px}#hoops .hh-play{flex:1;min-height:0;grid-template-columns:minmax(0,1.6fr) minmax(180px,.85fr);gap:6px}#hoops .hh-stage{height:100%;min-height:0}#hoops .hh-controls{align-content:center;gap:6px;padding:7px;overflow:auto}#hoops .hh-meter{padding:6px;gap:5px}#hoops .hh-shoot,#hoops .hh-defend{min-height:40px}#hoops .hh-position button{min-height:30px}#hoops .hh-note{display:none}}
+/* V2 career, equipment preview and active dribbling controls. */
+#hoops .hh-tournament{background:linear-gradient(110deg,#433042,#222b40 75%);border-color:#9e7bbe}
+#hoops .hh-tournament small,#hoops .hh-tournament strong{color:#e6caff}
+#hoops .hh-locker{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px;padding:11px;background:linear-gradient(145deg,#22394b,#112236);border:1px solid #456479;border-radius:17px;margin:0 0 12px;min-width:0}
+#hoops .hh-preview-stage{height:clamp(232px,36dvh,340px);position:relative;border-radius:13px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#506e85,#182a3d 58%,#10202f);isolation:isolate}
+#hoops .hh-locker-canvas,#hoops .hh-locker-fallback{display:block;width:100%;height:100%;touch-action:none}
+#hoops .hh-locker-fallback svg{width:100%;height:100%;padding:7px 12px 16px;display:block}
+#hoops .hh-preview-label{position:absolute;top:8px;left:8px;padding:5px 6px;background:#0e1f2cbf;border:1px solid #ffffff2d;border-radius:7px;pointer-events:none;color:#ddedf9;font-size:8px;font-weight:900;letter-spacing:.8px;max-width:90%}
+#hoops .hh-preview-open{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);min-width:145px;min-height:32px;font-size:10px;border-color:#7ccce8;white-space:nowrap}
+#hoops .hh-rotate{position:absolute;display:flex;justify-content:space-between;width:100%;bottom:8px;padding:0 8px;pointer-events:none}
+#hoops .hh-rotate .hh-btn{pointer-events:auto;font-size:19px;min-width:40px;min-height:37px;padding:3px 9px;background:#122233c2}
+#hoops .hh-preview-info{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-width:0}
+#hoops .hh-preview-info small{letter-spacing:1.5px;color:#91dffb;font-size:9px;font-weight:900}
+#hoops .hh-preview-info h3{font-size:clamp(17px,3vw,24px);line-height:1.03;margin:0;color:#fff}
+#hoops .hh-preview-info p{font-size:12px;color:#c4d8e8;line-height:1.4;margin:0}
+#hoops .hh-buy{width:100%;font-size:11px!important;min-height:40px;white-space:normal;line-height:1.15}
+#hoops .hh-item.selected{border-color:#ffa869;box-shadow:inset 0 0 0 1px #ffa86944}
+#hoops .hh-position{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(50px,1.3fr);gap:4px}
+#hoops .hh-position button{font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;min-height:40px;padding:4px}
+#hoops .hh-position .hh-drive{font-size:10px;color:#ffd2a2;border-color:#b7794f;background:linear-gradient(145deg,#6f4335,#2a303b)}
+#hoops .hh-position button.held{color:#081e2b;background:#82dce9;border-color:#b2ffff;box-shadow:0 0 10px #69e4f044}
+#hoops .hh-clock{font-size:10px;color:#a5dbea;font-weight:900;letter-spacing:1.2px;text-align:center}
+#hoops .hh-clock.urgent{color:#ff946b}
+#hoops .hh-court{min-height:103px}
+@media(max-width:415px){#hoops .hh-locker{gap:8px;padding:7px}#hoops .hh-preview-stage{height:225px}#hoops .hh-preview-info{gap:8px}#hoops .hh-preview-info p{font-size:11px}}
+@media(orientation:landscape) and (max-height:610px){#hoops .hh-position button{min-height:34px;font-size:16px}#hoops .hh-position .hh-drive{font-size:9px}#hoops .hh-controls{gap:4px;padding:6px}#hoops .hh-pointvalue,#hoops .hh-clock{font-size:9px;letter-spacing:.7px}#hoops .hh-instruction{font-size:11px;line-height:1.1}}
+@media(orientation:portrait){#hoops .hh-position button{min-height:40px}#hoops .hh-controls{gap:4px}}
+#hoops .hh-hint{top:9px;right:9px;bottom:auto;left:auto;transform:none;font-size:8px;padding:6px 8px}
+@media(orientation:landscape) and (max-height:360px){#hoops .hh-controls{gap:3px;padding:5px}#hoops .hh-meter{gap:3px;padding:5px}#hoops .hh-position button{min-height:32px}#hoops .hh-clock,#hoops .hh-pointvalue{line-height:1}}
