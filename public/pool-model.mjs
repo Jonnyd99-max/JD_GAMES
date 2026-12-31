@@ -90,13 +90,13 @@ function distToSegment(p, a, b) {
 // Simulate one shot to rest. spin: {x: side -1..1, y: top(+)/back(-)}.
 // Returns final balls, potted ids, first contact, rail-after-contact flag,
 // animation frames and event list. Deterministic.
-export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocketBonus = 0 }) {
+export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocketBonus = 0 }, { recordFrames = true } = {}) {
   const balls = clone(state.balls);
   const cue = balls.find(b => b.id === 0);
-  const speed = 180 + clamp(power, 0, 1.2) * 1420;
+  const speed = 1600 * Math.pow(clamp(power, 0, 1.2), .85); // low power genuinely allows soft positional shots
   cue.vx = Math.cos(angle) * speed; cue.vy = Math.sin(angle) * speed;
   let spinX = clamp(spin.x || 0, -1.35, 1.35), spinY = clamp(spin.y || 0, -1.35, 1.35);
-  let spinApplied = false;
+  let spinApplied = false, spinAge = 0;
   const potted = [], events = [], frames = [];
   let firstContact = null, railAfterContact = false, contactMade = false;
   const dt = 1 / 240, friction = 150; // units/s^2 rolling resistance
@@ -104,44 +104,78 @@ export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocke
     let moving = false;
     for (const b of balls) {
       if (b.potted) continue;
-      const sp = Math.hypot(b.vx, b.vy);
-      if (sp < 4) { b.vx = 0; b.vy = 0; continue; }
-      moving = true;
-      // Follow/draw: spin pushes the cue along its original line after contact.
-      if (b.id === 0 && spinApplied && Math.abs(spinY) > .02) {
-        b.vx += Math.cos(angle) * spinY * 260 * dt;
-        b.vy += Math.sin(angle) * spinY * 260 * dt;
+      // Stored top/back spin transfers gradually at contact, including a
+      // nearly stationary stun ball. Recompute speed after the impulse.
+      if (b.id === 0 && spinApplied && spinAge < .46) {
+        const impulse = spinY * speed * .65 * (1 - spinAge / .46) * dt / .23;
+        b.vx += Math.cos(angle) * impulse;
+        b.vy += Math.sin(angle) * impulse;
+        spinAge += dt;
       }
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp < 4) { b.vx = 0; b.vy = 0; if (b.id === 0 && spinApplied && spinAge < .46 && Math.abs(spinY) > .02) moving = true; continue; }
+      moving = true;
       const dec = Math.max(0, sp - friction * dt) / sp;
       b.vx *= dec; b.vy *= dec;
       b.x += b.vx * dt; b.y += b.vy * dt;
       // Pockets first so jaw shots can drop.
       for (const p of POCKETS) {
-        if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + (b.id===0||b.id===8?0:clamp(pocketBonus, 0, 8))) {
+        const dx = p.x-b.x, dy = p.y-b.y;
+        const radius = p.r + (b.id===0||b.id===8?0:clamp(pocketBonus, 0, 8));
+        // Firm glancing entries can rattle on the jaw instead of being
+        // vacuumed into a circular trigger. A centred entry stays forgiving.
+        const d2=dx*dx+dy*dy;if(d2>=radius*radius)continue;
+        const dist=Math.sqrt(d2);
+        const approach = (dx*b.vx+dy*b.vy)/Math.max(1,dist*sp);
+        const capture = radius * (1 - .22 * clamp((sp-420)/900,0,1) * clamp((.86-approach)/.86,0,1));
+        if (dist < capture) {
           b.potted = true; b.vx = 0; b.vy = 0; potted.push(b.id);
           events.push({ type: 'pot', id: b.id, step });
           break;
         }
       }
       if (b.potted) continue;
-      // Cushions (with side-spin kick for the cue).
+      // The flat nose is still exactly one radius from the visible edge.
+      // Rounded jaw normals near each opening produce a glancing rebound.
       const r = TABLE.ballR;
-      if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx) * .82; if (b.id === 0) b.vy += spinX * 90; rail(b); }
-      if (b.x > TABLE.w - r) { b.x = TABLE.w - r; b.vx = -Math.abs(b.vx) * .82; if (b.id === 0) b.vy -= spinX * 90; rail(b); }
-      if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy) * .82; if (b.id === 0) b.vx -= spinX * 90; rail(b); }
-      if (b.y > TABLE.h - r) { b.y = TABLE.h - r; b.vy = -Math.abs(b.vy) * .82; if (b.id === 0) b.vx += spinX * 90; rail(b); }
+      if (b.x < r) { b.x = r; bounce(b, 1, 0); }
+      if (b.x > TABLE.w - r) { b.x = TABLE.w - r; bounce(b, -1, 0); }
+      if (b.y < r) { b.y = r; bounce(b, 0, 1); }
+      if (b.y > TABLE.h - r) { b.y = TABLE.h - r; bounce(b, 0, -1); }
     }
-    function rail(b) {
-      events.push({ type: 'rail', id: b.id, step });
+    function bounce(b, nx, ny) {
+      const flatX=nx,flatY=ny;let jaw = false;
+      const near = POCKETS.find(p => Math.hypot(p.x-b.x,p.y-b.y) < p.r + TABLE.ballR + 7);
+      if (near) {
+        const tangent = nx ? near.y-b.y : near.x-b.x;
+        const bend = Math.sign(tangent) * .44 * clamp(1-(Math.hypot(near.x-b.x,near.y-b.y)-near.r)/(TABLE.ballR+7),0,1);
+        if (Math.abs(bend) > .03) { if(nx) ny=bend; else nx=bend; const l=Math.hypot(nx,ny); nx/=l; ny/=l; jaw=true; }
+      }
+      let v = b.vx*nx+b.vy*ny;
+      if(v>=0&&jaw){nx=flatX;ny=flatY;v=b.vx*nx+b.vy*ny;jaw=false}
+      if(v>=0)return;
+      b.vx -= (1+(jaw?.66:.84))*v*nx;
+      b.vy -= (1+(jaw?.66:.84))*v*ny;
+      if(b.id===0){
+        const kick=spinX*Math.min(90,Math.abs(v)*.21);
+        b.vx+=ny*kick; b.vy-=nx*kick;
+        spinX*=.55;
+      }
+      // Ensure the next step points back into the table even at a jaw.
+      if(b.x<=TABLE.ballR)b.vx=Math.max(0,b.vx);
+      if(b.x>=TABLE.w-TABLE.ballR)b.vx=Math.min(0,b.vx);
+      if(b.y<=TABLE.ballR)b.vy=Math.max(0,b.vy);
+      if(b.y>=TABLE.h-TABLE.ballR)b.vy=Math.min(0,b.vy);
+      events.push({ type: 'rail', id: b.id, step, jaw, x:b.x, y:b.y });
       if (contactMade) railAfterContact = true;
-      if (b.id === 0) spinX *= .55;
     }
     // Ball-ball collisions: equal mass, near-elastic.
     for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
       const a = balls[i], b = balls[j];
       if (a.potted || b.potted) continue;
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = TABLE.ballR * 2;
-      if (d === 0 || d >= min) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d2=dx*dx+dy*dy, min = TABLE.ballR * 2;
+      if (d2 === 0 || d2 >= min*min) continue;
+      const d=Math.sqrt(d2);
       const nx = dx / d, ny = dy / d, overlap = (min - d) / 2;
       a.x -= nx * overlap; a.y -= ny * overlap; b.x += nx * overlap; b.y += ny * overlap;
       const p = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
@@ -149,18 +183,63 @@ export function simulateShot(state, { angle, power, spin = { x: 0, y: 0 }, pocke
       const rest = .96;
       a.vx -= p * nx * rest; a.vy -= p * ny * rest;
       b.vx += p * nx * rest; b.vy += p * ny * rest;
-      events.push({ type: 'click', a: a.id, b: b.id, step, force: p });
+      events.push({ type: 'click', a: a.id, b: b.id, step, force: p, ax:a.x, ay:a.y, bx:b.x, by:b.y });
       if (!contactMade && (a.id === 0 || b.id === 0)) {
         contactMade = true; spinApplied = true;
         firstContact = a.id === 0 ? b.id : a.id;
       }
     }
-    spinY *= (1 - dt * .55);
-    if (step % 4 === 0) frames.push(balls.map(b => ({ id: b.id, x: b.x, y: b.y, potted: b.potted })));
+    spinY *= (1 - dt * .42);
+    if (recordFrames && step % 4 === 0) frames.push(balls.map(b => ({ id: b.id, x: b.x, y: b.y, potted: b.potted })));
     if (!moving) break;
   }
-  frames.push(balls.map(b => ({ id: b.id, x: b.x, y: b.y, potted: b.potted })));
+  // Resolve any tiny overlap displacement at the simulation boundary.
+  for (const b of balls) if (!b.potted) {
+    b.x=clamp(b.x,TABLE.ballR,TABLE.w-TABLE.ballR);
+    b.y=clamp(b.y,TABLE.ballR,TABLE.h-TABLE.ballR);
+    b.vx=0; b.vy=0;
+  }
+  if(recordFrames)frames.push(balls.map(b => ({ id: b.id, x: b.x, y: b.y, potted: b.potted })));
   return { balls, potted, firstContact, railAfterContact, events, frames };
+}
+
+// Use the exact shot engine (including cue perks, speed, spin and jaws).
+// Limit visible post-contact paths by cue guide strength, not guessed rays.
+export function shotPreview(state, shot, guide = 1) {
+  const result = simulateShot(state, shot);
+  const hit = result.firstContact;
+  const event = result.events.find(e=>e.type==='click'&&(e.a===0||e.b===0));
+  const contactFrame = event ? Math.min(result.frames.length-1,Math.floor(event.step/4)) : result.frames.length-1;
+  const points = (id, from, to, budget=Infinity, initial=null, final=null) => {
+    let prev=state.balls.find(b=>b.id===id), distance=0;
+    const path=[];
+    const rails=result.events.filter(e=>e.type==='rail'&&e.id===id&&e.step>=from*4-3&&e.step<=to*4);let railIndex=0;
+    if(initial){prev=initial;path.push(initial)}else if(from===0 && prev)path.push({x:prev.x,y:prev.y});else prev=null;
+    for(let i=from;i<=to;i++){
+      const b=result.frames[i].find(b=>b.id===id); if(!b)break;
+      while(railIndex<rails.length&&rails[railIndex].step<=i*4){
+        const rail=rails[railIndex++],d=prev?Math.hypot(rail.x-prev.x,rail.y-prev.y):0;
+        if(distance+d>budget&&d>0){const f=(budget-distance)/d;path.push({x:prev.x+(rail.x-prev.x)*f,y:prev.y+(rail.y-prev.y)*f});return path}
+        path.push({x:rail.x,y:rail.y});distance+=d;prev=rail;
+      }
+      const d=prev?Math.hypot(b.x-prev.x,b.y-prev.y):0;
+      if(d>.001 && distance+d>budget){const f=(budget-distance)/d;path.push({x:prev.x+(b.x-prev.x)*f,y:prev.y+(b.y-prev.y)*f});break;}
+      if(!prev||d>.15||b.potted)path.push({x:b.x,y:b.y});
+      distance+=d;prev=b;if(b.potted)break;
+    }
+    if(final)path.push(final);
+    return path;
+  };
+  // Contact may fall between rendered snapshots; include first frame after it.
+  const contact = event ? Math.min(result.frames.length-1,Math.ceil(event.step/4)) : contactFrame;
+  const cueAt=event?(event.a===0?{x:event.ax,y:event.ay}:{x:event.bx,y:event.by}):null;
+  const hitAt=event?(event.a===0?{x:event.bx,y:event.by}:{x:event.ax,y:event.ay}):null;
+  const incoming=points(0,0,event?Math.floor((event.step-1)/4):contact, hit===null?650*guide:Infinity,null,cueAt);
+  return {hit,incoming,contact:cueAt,
+    target:hit===null?[]:points(hit,contact,result.frames.length-1,250*guide,hitAt),
+    cueAfter:hit===null?[]:points(0,contact,result.frames.length-1,150*guide,cueAt),
+    bank:result.events.some(e=>e.type==='rail'&&e.id===0&&(!event||e.step<event.step)),
+    predictedPots:result.potted};
 }
 
 // Apply simplified 8-ball rules to a simulated shot. Mutates a copy.
@@ -256,7 +335,7 @@ export function chooseAiShot(state, player, skill, rng = Math.random) {
     const b = ball(state, id);
     for (const off of [-0.12, -0.06, 0, 0.06, 0.12]) for (const pw of [0.18, 0.3, 0.45]) {
       const cand = { angle: Math.atan2(b.y - cue.y, b.x - cue.x) + off, power: pw, spin: { x: 0, y: -0.3 }, target: id, safety: true };
-      const r = simulateShot(state, cand);
+      const r = simulateShot(state, cand, {recordFrames:false});
       const ok = legalTargets(state, player).includes(r.firstContact) && (r.railAfterContact || r.potted.length) && !r.potted.includes(0) && !r.potted.includes(8);
       const score = (ok ? 0 : 1000) + r.potted.length * 50 + Math.abs(off) * 100 + pw;
       if (!bestSafe || score < bestSafe.score) bestSafe = { ...cand, score };

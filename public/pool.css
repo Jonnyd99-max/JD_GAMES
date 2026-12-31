@@ -166,3 +166,16 @@
  #pool .pl-play .pl-spin{grid-template-rows:repeat(3,36px)}
  #pool .pl-play .pl-fine .pl-btn{min-height:44px}
 }
+/* Club edition: rich, warm brass and graphite rather than flat neon. */
+#pool{background:radial-gradient(100% 110% at 40% -10%,#203b34 0%,#101d21 48%,#080d13 100%)}
+#pool .pl-stage canvas{box-shadow:0 16px 42px #000b,0 0 0 1px #b8996235}
+#pool .pl-side,#pool .pl-mid{background:linear-gradient(145deg,#182c2b,#10191e);border-color:#bfa77733}
+#pool .pl-btn.primary{background:linear-gradient(145deg,#b58b48,#e6c57d 44%,#9d6c2d);color:#1c160a;box-shadow:0 5px 18px #b58b482e;text-shadow:0 1px #ffeb9d66}
+#pool .pl-power input{accent-color:#d6b16b;cursor:ew-resize}
+#pool .pl-spin{background:radial-gradient(circle,#254239,#0d1c1b);border-radius:12px}
+#pool .pl-spin button{border-color:#bcaa7b4d}
+#pool .pl-spin button.on{background:#d8b875;color:#21170b;border-color:#ffeab5}
+#pool .pl-controls{border-radius:14px}
+#pool .pl-rival-card,#pool .pl-cue-card{background:linear-gradient(150deg,#21352d,#111a20);box-shadow:0 10px 22px #0003}
+#pool .pl-spin button{display:grid;place-items:center;padding:0}
+#pool .pl-spin svg{display:block;pointer-events:none}
