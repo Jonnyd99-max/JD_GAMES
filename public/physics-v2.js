@@ -139,7 +139,7 @@
   // holding the boot screen for the full 5s head fallback with a dead
   // COMING SOON slot. Ids match home-model game ids where a game is involved.
   const hubModules=globalThis.__jdHubModules??={settled:{},failed:[],expected:[]};
-  hubModules.expected=['home','dealership','flappy-king','badge-breaker','penalty','pub-tycoon','darts','pool','kings-game','boxing','golf','athletics','bowling'];
+  hubModules.expected=['home','dealership','flappy-king','badge-breaker','penalty','pub-tycoon','darts','pool','kings-game','boxing','golf','athletics','bowling','hoops'];
   const loadHubModule=(id,url)=>{
     if(!url.search)url.search=new URL(document.currentScript.src).search;
     const script=document.createElement('script');
@@ -175,6 +175,7 @@
   // bowling.js propagates the query to its model/renderer/css imports.
   bowlingUrl.search='?v=20261224-grounded-pins';
   loadHubModule('bowling',bowlingUrl);
+  loadHubModule('hoops',new URL('hoops.js',document.currentScript.src));
 
   // The scenery uses the same travelled metres as the race simulation.
   const track=document.querySelector('.track');

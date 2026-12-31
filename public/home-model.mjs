@@ -39,6 +39,8 @@ export const GAMES = [
     aliases: 'athletics track field sprint running run 100m 400m hurdles long jump javelin olympics medal tournament spikes', saveKey: 'jd-athletics-v1', isNew: true },
   { id: 'bowling', slot: 12, cardId: 'bowling-card', slotId: 'bowling-slot', title: 'JD Bowling', category: 'sport',
     hook: 'Real 3D lanes, strike and spare.', aliases: 'bowling ten pin tenpin strike spare lane bowling alley 300', saveKey: 'jd-bowling-v1', isNew: true },
+  { id: 'hoops', slot: 13, cardId: 'hoops-card', slotId: 'hoops-slot', title: 'JD Street Hoops', category: 'sport',
+    hook: '3D courts, shootout ladder and three-point contest.', aliases: 'basketball basket hoops hoop streetball three point 3pt swish shot dunk', saveKey: 'jd-hoops-v1', isNew: true },
 ];
 
 export const CATEGORIES = [
@@ -143,6 +145,10 @@ function progressFor(id, s) {
       const best = num(save.best), wins = num(save.wins), games = num(save.games);
       return { label: games ? 'PB '+best+' · '+wins+' wins' : 'Your first strike awaits', fraction: Math.min(1,best/300), wins, champion: best>=300,
         detail: games ? games+' games · '+num(save.strikes)+' strikes' : '10-frame 3D bowling' };
+    }
+    case 'hoops': {
+      const wins=num(save.wins),rank=Math.min(2,num(save.unlocked)),best=Math.min(20,num(save.best));
+      return { label:save.champion?'Street champion 🏆':wins?wins+' wins · Court '+(rank+1)+'/3':best?'3PT best '+best+'/20':'Your first bucket awaits',fraction:save.champion?1:rank/3,wins,champion:!!save.champion,detail:'3PT best '+best+'/20 · '+fmt(save.coins)+' coins' };
     }
     default:
       return { label: '', fraction: 0, wins: 0, champion: false, detail: '' };

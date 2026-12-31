@@ -5,12 +5,12 @@ import { GAMES, CATEGORIES, hubState, filterGames, normaliseHome, hubBootReady }
 
 const read = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
-test('catalogue covers all 12 games with existing save keys and card ids', () => {
-  assert.equal(GAMES.length, 12);
-  assert.deepEqual(GAMES.map(g => g.slot), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+test('catalogue covers all 13 games with existing save keys and card ids', () => {
+  assert.equal(GAMES.length, 13);
+  assert.deepEqual(GAMES.map(g => g.slot), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   assert.deepEqual(GAMES.map(g => g.saveKey), [
     'jd-garage-v1', 'jd-flappy-king-v1', 'jd-badge-breaker-v1', 'jd-penalty-v1',
-    'jd-pub-v1', 'jd-darts-v1', 'jd-pool-v1', 'jd-kings-game-v1', 'jd-boxing-v1', 'jd-golf-v1', 'jd-athletics-v1', 'jd-bowling-v1']);
+    'jd-pub-v1', 'jd-darts-v1', 'jd-pool-v1', 'jd-kings-game-v1', 'jd-boxing-v1', 'jd-golf-v1', 'jd-athletics-v1', 'jd-bowling-v1', 'jd-hoops-v1']);
   for (const g of GAMES) assert.ok(CATEGORIES.some(c => c.id === g.category), g.id);
 });
 
@@ -60,9 +60,9 @@ test('continue picks last played, else furthest unfinished progress', () => {
 
 test('search and category filtering', () => {
   const { games } = hubState({}, {});
-  assert.equal(filterGames(games, '', 'all').length, 12);
-  assert.deepEqual(filterGames(games, '', 'sport').map(g => g.id), ['penalty', 'darts', 'pool', 'boxing', 'golf', 'athletics', 'bowling']);
-  assert.deepEqual(filterGames(games, '', 'new').map(g => g.id), ['pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics', 'bowling']);
+  assert.equal(filterGames(games, '', 'all').length, 13);
+  assert.deepEqual(filterGames(games, '', 'sport').map(g => g.id), ['penalty', 'darts', 'pool', 'boxing', 'golf', 'athletics', 'bowling', 'hoops']);
+  assert.deepEqual(filterGames(games, '', 'new').map(g => g.id), ['pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics', 'bowling', 'hoops']);
   assert.deepEqual(filterGames(games, 'chess', 'all').map(g => g.id), ['kings-game']);
   assert.deepEqual(filterGames(games, 'POOL', 'sport').map(g => g.id), ['pool']);
   assert.equal(filterGames(games, 'zzz', 'all').length, 0);
@@ -73,7 +73,9 @@ test('search aliases: penalty/shootout/football/8-ball and friends all land', ()
   const { games } = hubState({}, {});
   const ids = q => filterGames(games, q, 'all').map(g => g.id);
   // The four Sparky flagged as returning nothing.
-  for (const q of ['penalty', 'shootout', 'football']) assert.deepEqual(ids(q), ['penalty'], q);
+  for (const q of ['penalty', 'football']) assert.deepEqual(ids(q), ['penalty'], q);
+  assert.deepEqual(ids('shootout'), ['penalty','hoops']);
+  assert.deepEqual(ids('basketball'), ['hoops']);
   for (const q of ['8-ball', '8 ball', '8ball', 'eight ball']) assert.deepEqual(ids(q), ['pool'], q);
   // Sensible aliases for every other game.
   assert.deepEqual(ids('car'), ['drag-racer']);
@@ -104,7 +106,7 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   // Drag first (inline onclick), Flappy placeholder second (nth-child replace),
   // then every game's slot id in order.
   const order = ['onclick="showMenu()"', '02 / LOCKED', 'badge-breaker-slot', 'penalty-slot',
-    'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot', 'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot'].map(x => html.indexOf(x));
+    'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot', 'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot', 'hoops-slot'].map(x => html.indexOf(x));
   assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), 'home slot order');
   for (const id of ['hub-search', 'hub-chips', 'hub-stats', 'hub-continue-btn', 'hub-sound', 'heroCar'])
     assert.ok(html.includes(`id="${id}"`), id);
@@ -113,7 +115,7 @@ test('wiring: slots/order preserved, loader, mute sync, no save writes to games'
   assert.match(home, /MutationObserver/);
   assert.match(home, /YOUR ARCADE · \$\{state\.readyCount\} GAMES/);
   assert.match(home, /bowling: 'hub-art-bowling'/);
-  assert.match(html,/YOUR ARCADE · 12 GAMES/);
+  assert.match(html,/YOUR ARCADE · 13 GAMES/);
   assert.match(home, /card\.click\(\)/); // Continue reuses the card's own wiring
   assert.match(home, /card\.dataset\.hubFailed/); // ...but never silently on a failed game
   // Hub only writes its own last-played key and the shared mute key.
@@ -170,13 +172,13 @@ test('partial load: failed game is not ready, not Continue, not in search/catego
   // Sparky repro: Bowling module fails, lastGame=bowling.
   const s = hubState({ bowling: { games: 3, best: 200 }, pool: { coins: 500, unlocked: 2 } },
     { lastGame: 'bowling' }, ['bowling']);
-  assert.equal(s.readyCount, 11);
+  assert.equal(s.readyCount, 12);
   assert.equal(s.games.find(g => g.id === 'bowling').failed, true);
   assert.notEqual(s.continueGame.id, 'bowling');
   assert.equal(s.continueGame.id, 'pool'); // furthest-progress loaded game
   assert.equal(filterGames(s.games, 'bowling', 'all').length, 0);
   assert.equal(filterGames(s.games, '', 'sport').some(g => g.id === 'bowling'), false);
-  assert.equal(filterGames(s.games, '', 'all').length, 11);
+  assert.equal(filterGames(s.games, '', 'all').length, 12);
   // No saves at all: Continue falls back to Drag Racer, never the failed game.
   assert.equal(hubState({}, { lastGame: 'bowling' }, ['bowling']).continueGame.id, 'drag-racer');
   // Champions denominator follows ready games.
@@ -184,13 +186,13 @@ test('partial load: failed game is not ready, not Continue, not in search/catego
   assert.equal(champ.champions, 0);
   // Normal load is unchanged.
   const ok = hubState({}, { lastGame: 'bowling' }, []);
-  assert.equal(ok.readyCount, 12);
+  assert.equal(ok.readyCount, 13);
   assert.equal(ok.continueGame.id, 'bowling');
   assert.deepEqual(filterGames(ok.games, 'bowling', 'all').map(g => g.id), ['bowling']);
   // Every game knows its placeholder slot id (flappy included).
   assert.deepEqual(GAMES.map(g => g.slotId), [null, 'flappy-slot', 'badge-breaker-slot',
     'penalty-slot', 'pub-slot', 'darts-slot', 'pool-slot', 'kings-game-slot',
-    'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot']);
+    'boxing-slot', 'golf-slot', 'athletics-slot', 'bowling-slot', 'hoops-slot']);
 });
 
 test('boot reveal waits for settled modules, not the 5s fallback, on failure', () => {
