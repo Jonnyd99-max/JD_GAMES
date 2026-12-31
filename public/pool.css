@@ -177,3 +177,5 @@
 #pool .pl-spin button.on{background:#d8b875;color:#21170b;border-color:#ffeab5}
 #pool .pl-controls{border-radius:14px}
 #pool .pl-rival-card,#pool .pl-cue-card{background:linear-gradient(150deg,#21352d,#111a20);box-shadow:0 10px 22px #0003}
+#pool .pl-spin button{display:grid;place-items:center;padding:0}
+#pool .pl-spin svg{display:block;pointer-events:none}

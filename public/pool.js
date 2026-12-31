@@ -132,10 +132,15 @@ function banner(text,ms=1600){
 }
 function setStatus(t){$('.pl-status').textContent=t}
 
-const SPIN_CELLS=[['↖',-1,1],['▲',0,1],['↗',1,1],['◀',-1,0],['●',0,0],['▶',1,0],['↙',-1,-1],['▼',0,-1],['↘',1,-1]];
+const SPIN_CELLS=[['Top left',-1,1],['Top spin',0,1],['Top right',1,1],['Left spin',-1,0],['Centre',0,0],['Right spin',1,0],['Back left',-1,-1],['Back spin',0,-1],['Back right',1,-1]];
+function spinIcon(x,y){
+ if(!x&&!y)return '<svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="3.6" fill="currentColor"/></svg>';
+ const deg=Math.atan2(x,y)*180/Math.PI;
+ return `<svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5 15.5 13H2.5Z" fill="currentColor" transform="rotate(${deg} 9 9)"/></svg>`;
+}
 function renderSpin(){
  $('.pl-spin').innerHTML=SPIN_CELLS.map(([label,x,y])=>
-  `<button data-spin="${x},${y}" class="${spin.x===x&&spin.y===y?'on':''}" aria-label="Spin ${label}" aria-pressed="${spin.x===x&&spin.y===y}">${label}</button>`).join('');
+  `<button data-spin="${x},${y}" class="${spin.x===x&&spin.y===y?'on':''}" aria-label="${label}" title="${label}" aria-pressed="${spin.x===x&&spin.y===y}">${spinIcon(x,y)}</button>`).join('');
 }
 function trayHtml(group){
  if(!group)return '<i style="--bc:#94a3b8;background:#94a3b8">?</i>';
@@ -179,7 +184,7 @@ function startMatch(i){
  $('.pl-round').textContent=`${rival().round.toUpperCase()} · FIRST TO ${rival().frames} FRAME${rival().frames>1?'S':''}`;
  $('.pl-rival-name').textContent=rival().name.toUpperCase();
  renderSpin();banner(`${rival().round.toUpperCase()} — ${rival().name.toUpperCase()}`);
- beginTurn('Your break — drag to aim, power up and SHOOT');
+ beginTurn('Your break — aim, pull the gold grip or press SHOOT');
 }
 function startSmash(){
  shotEpoch++;drag=null;replayCamera=null;strikeCue=null;shotVisual=null;rollPose.clear();
@@ -257,7 +262,7 @@ function playShot(shot,byPlayer){
    if(!replayStart)replayStart=performance.now();
    const elapsed=performance.now()-replayStart;
    if(elapsed<1050){
-    const end=Math.min(result.frames.length-1,Math.ceil(lastPot.step/4)+2);
+    const end=Math.min(result.frames.length-1,Math.ceil(lastPot.step/4)+8);
     const start=Math.max(0,end-35);
     shotVisual.index=Math.min(end,start+Math.floor(elapsed/1050*(end-start)));anim=result.frames[shotVisual.index];
     const b=anim.find(b=>b.id===lastPot.id);
