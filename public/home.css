@@ -115,3 +115,5 @@
 #home .games .card.hub-failed .hub-card-progress{color:#ff9a66}
 #home .games .card.hub-failed strong{background:var(--hub-o);color:#fff}
 #home .hub-continue-btn:disabled{opacity:.55;cursor:default;box-shadow:none}
+
+#home .hub-art-hoops{background:#1c334b}#home .hub-art-hoops img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 48%}

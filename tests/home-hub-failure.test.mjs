@@ -10,7 +10,7 @@ import vm from 'node:vm';
 import { GAMES } from '../public/home-model.mjs';
 
 const MODULE_IDS = ['home', 'dealership', 'flappy-king', 'badge-breaker', 'penalty',
-  'pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics', 'bowling'];
+  'pub-tycoon', 'darts', 'pool', 'kings-game', 'boxing', 'golf', 'athletics', 'bowling', 'hoops'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // --- Minimal fake DOM -------------------------------------------------------
@@ -109,7 +109,7 @@ function buildHub({ missing = [], heroReady = true } = {}) {
   const home = el('div', 'screen', 'home'); body.appendChild(home);
   home.append(
     el('button', 'hub-icon-btn', 'hub-sound', '♪'),
-    el('p', 'hub-eyebrow', '', 'YOUR ARCADE · 12 GAMES'),
+    el('p', 'hub-eyebrow', '', 'YOUR ARCADE · 13 GAMES'),
   );
   const cont = el('section', 'hub-continue');
   cont.append(el('h2', '', 'hub-continue-title', 'Drag Racer'),
@@ -122,7 +122,7 @@ function buildHub({ missing = [], heroReady = true } = {}) {
   home.appendChild(searchbar);
   const head = el('div', 'hub-games-head');
   head.append(el('h2', '', 'hub-games-title', 'All games'),
-    el('span', '', 'hub-games-count', '12 games ready to play'));
+    el('span', '', 'hub-games-count', '13 games ready to play'));
   home.appendChild(head);
   const grid = el('div', 'games'); home.appendChild(grid);
   for (const g of GAMES) {
@@ -243,10 +243,10 @@ test('failed Bowling module: prompt reveal, retry slot, honest Continue/search/c
     assert.doesNotMatch(slot.textContent, /COMING SOON/);
     assert.equal(slot.hidden, false);
 
-    // Eyebrow/count consistent with the 11 ready games.
-    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 11 GAMES');
-    assert.equal(byId(hub, 'hub-games-count').textContent, '11 games ready to play');
-    assert.match(byId(hub, 'hub-stats').textContent, /11GAMES/);
+    // Eyebrow/count consistent with the 12 ready games.
+    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 12 GAMES');
+    assert.equal(byId(hub, 'hub-games-count').textContent, '12 games ready to play');
+    assert.match(byId(hub, 'hub-stats').textContent, /12GAMES/);
 
     // Continue falls back with a clear note; button works, never silent.
     assert.equal(byId(hub, 'hub-continue-title').textContent, 'Drag Racer');
@@ -267,13 +267,13 @@ test('failed Bowling module: prompt reveal, retry slot, honest Continue/search/c
     searchFor(hub, '');
     assert.equal(slot.hidden, false);
     assert.equal(byId(hub, 'hub-empty').hidden, true);
-    assert.equal(byId(hub, 'hub-games-count').textContent, '11 games ready to play');
+    assert.equal(byId(hub, 'hub-games-count').textContent, '12 games ready to play');
 
-    // Category chips exclude it too (Bowling is a sport game: 7 - 1 = 6).
+    // Category chips exclude it too (Bowling is a sport game: 8 - 1 = 7).
     const chips = byId(hub, 'hub-chips');
     chips.dispatch('click', { target: chips.querySelectorAll('[data-cat]').find(b => b.dataset.cat === 'sport') });
     assert.equal(slot.hidden, true);
-    assert.equal(byId(hub, 'hub-games-count').textContent, '6 games ready to play');
+    assert.equal(byId(hub, 'hub-games-count').textContent, '7 games ready to play');
     assert.equal(byId(hub, 'hub-empty').hidden, true);
     chips.dispatch('click', { target: chips.querySelectorAll('[data-cat]').find(b => b.dataset.cat === 'all') });
     assert.equal(slot.hidden, false);
@@ -284,7 +284,7 @@ test('failed Bowling module: prompt reveal, retry slot, honest Continue/search/c
   });
 });
 
-test('normal load unchanged: 12 games, Continue/search exactly as before', async () => {
+test('normal load unchanged: 13 games, Continue/search exactly as before', async () => {
   await runHub({
     settled: settledExcept(),
     storage: { 'jd-home-v1': JSON.stringify({ lastGame: 'bowling' }) },
@@ -292,8 +292,8 @@ test('normal load unchanged: 12 games, Continue/search exactly as before', async
     assert.equal(hub.html.classList.contains('hub-ready'), true);
     assert.equal(byId(hub, 'hub-boot'), null);
     assert.ok(hub.intervals.every(i => i.cleared));
-    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 12 GAMES');
-    assert.equal(byId(hub, 'hub-games-count').textContent, '12 games ready to play');
+    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 13 GAMES');
+    assert.equal(byId(hub, 'hub-games-count').textContent, '13 games ready to play');
     assert.equal(byId(hub, 'hub-continue-title').textContent, 'JD Bowling');
     assert.doesNotMatch(byId(hub, 'hub-continue-detail').textContent, /couldn't load/);
     searchFor(hub, 'bowling');
@@ -319,7 +319,7 @@ test('hung module: 5s fallback path still marks unavailable and clears the poll;
     assert.ok(hub.intervals.every(i => i.cleared), 'boot poll cleared in fallback path');
     const slot = byId(hub, 'bowling-slot');
     assert.ok(slot.classList.contains('hub-failed'));
-    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 11 GAMES');
+    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 12 GAMES');
     assert.equal(byId(hub, 'hub-continue-title').textContent, 'Drag Racer');
 
     // The slow module finally arrives and replaces the slot (same id).
@@ -328,8 +328,8 @@ test('hung module: 5s fallback path still marks unavailable and clears the poll;
     slot.replaceWith(card);
     hub.fireObservers();
     assert.equal(card.dataset.hubGame, 'bowling');
-    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 12 GAMES');
-    assert.equal(byId(hub, 'hub-games-count').textContent, '12 games ready to play');
+    assert.equal(hub.home.querySelector('.hub-eyebrow').textContent, 'YOUR ARCADE · 13 GAMES');
+    assert.equal(byId(hub, 'hub-games-count').textContent, '13 games ready to play');
     assert.equal(byId(hub, 'hub-continue-title').textContent, 'JD Bowling');
     searchFor(hub, 'bowling');
     assert.equal(card.hidden, false);
@@ -388,10 +388,10 @@ test('loader tracks all 13 modules, reports failure, and reveals if home itself 
   assert.deepEqual(scripts.map(s => new URL(s.src).pathname.split('/').at(-1)),
     ['home.js', 'dealership.js', 'flappy-king.js', 'badge-breaker.js', 'penalty.js',
      'pub-tycoon.js', 'darts-501.js', 'pool.js', 'chess.js', 'boxing.js', 'golf.js',
-     'athletics.js', 'bowling.js']);
+     'athletics.js', 'bowling.js', 'hoops.js']);
   assert.ok(scripts.every(s => typeof s.onerror === 'function' && typeof s.onload === 'function'));
   assert.match(scripts[0].src, /\?v=test$/); // deployment version propagates
-  assert.match(scripts.at(-1).src, /\?v=20261224-grounded-pins$/); // bowling pin kept
+  assert.match(scripts.find(s=>s.src.includes('bowling.js')).src, /\?v=20261224-grounded-pins$/); // bowling pin kept
 
   const registry = context.__jdHubModules;
   assert.deepEqual([...registry.expected], MODULE_IDS);
