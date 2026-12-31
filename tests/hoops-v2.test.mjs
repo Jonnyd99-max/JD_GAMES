@@ -83,5 +83,5 @@ test('locker uses shared full-body model; selecting only previews, explicit purc
  assert.match(ui,/selectedItem=item.dataset.item;updatePreview\(\);openLocker\(\)/);
  assert.match(ui,/id==='buy'&&selectedItem/);
  assert.match(ui,/data-move="drive"/);
- assert.match(ui,/M\.advancePossession/);assert.match(ui,/M\.advanceDefence/);assert.match(ui,/M\.timedContest/);
+ assert.match(ui,/M\.advancePossession/);assert.match(ui,/M\.advanceDefence/);assert.match(ui,/M\.timedContest/);assert.match(ui,/M\.clamp\(Math\.floor\(sim\*60\),0,flight\.frames\.length-1\)/);
 });

@@ -207,7 +207,7 @@ function loop(t){
   // Slow-time near the hoop for a cinematic clean finish, no scoring change.
   const focus=flight.scoreAt??1.2;const slow=!reduced&&flight.made&&flight.green;
   const sim=slow&&elapsed>focus-.30?Math.min(focus+.22,focus-.30+(elapsed-focus+.30)*.64)+Math.max(0,elapsed-focus+.30-.52/.64):elapsed;
-  const i=Math.min(flight.frames.length-1,Math.floor(sim*60));ballPos=flight.frames[i];
+  const i=M.clamp(Math.floor(sim*60),0,flight.frames.length-1);ballPos=flight.frames[i];
   while(flight.played<flight.events.length&&flight.events[flight.played].time<=sim){impact(flight.events[flight.played].type);flight.played++}
   if(flight.scoreAt!==null&&sim>=flight.scoreAt){netPulse=Math.max(0,1-(sim-flight.scoreAt)*3);$('.hh-verdict').className='hh-verdict good';$('.hh-verdict').textContent='SWISH!'}
   if(i===flight.frames.length-1){const rival=phase==='rivalFlight',made=flight.made;phase=rival?'rivalAfter':'after';phaseAt=t;$('.hh-verdict').textContent=made?'BUCKET!':flight.blocked?'BLOCKED!':'MISSED';$('.hh-verdict').className='hh-verdict '+(made?'good':'miss');$('.hh-instruction').textContent=made?'Nice basket.':'Reset and try the next shot.';if(rival)flight.rivalMade=made;else playerMade=made;hud(t)}
