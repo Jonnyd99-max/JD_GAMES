@@ -1,6 +1,6 @@
 // Real-time 3D courts; local Three.js, generated physically lit textures and geometry.
 import * as T from './bowling-vendor/three.module.min.js';
-import {BALL_R,RIM_Y,RIM_R} from './hoops-model.mjs';
+import {BALL_R,RIM_Y,RIM_R,fullBodyCamera} from './hoops-model.mjs';
 const rnd=(()=>{let seed=21817;return()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)})();
 const mat=(color,roughness=.64,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 const plain=(color)=>new T.MeshBasicMaterial({color});
@@ -63,13 +63,19 @@ function person(parent,skin,kit,shoe,name){
  const nose=mesh(group,new T.SphereGeometry(.026,12,8),skinM,0,1.773,-.139);nose.scale.set(.65,1.1,.8);
  const mouth=box(group,faceDark,.045,.006,.006,0,1.739,-.132);
  const hairCap=mesh(group,new T.SphereGeometry(.149,28,18,0,Math.PI*2,0,Math.PI*.54),hair,0,1.805,0);hairCap.scale.set(.94,1.13,.97);
+ const legs=[];
  for(const side of [-1,1]){
   mesh(group,new T.SphereGeometry(.044,10,8),skinM,side*.13,1.76,0);
-  cylinder(group,shorts,.105,.122,.34,V(side*.115,.98,0),V(side*.13,.64,0));
-  cylinder(group,skinM,.074,.085,.48,V(side*.13,.64,0),V(side*.13,.18,0));mesh(group,new T.SphereGeometry(.079,16,12),skinM,side*.13,.63,0);
-  const foot=mesh(group,new T.CapsuleGeometry(.083,.18,4,12),shoes,side*.135,.10,-.08);foot.rotation.x=Math.PI/2;
-  box(group,sole,.17,.045,.30,side*.135,.04,-.065);
-  cylinder(group,sole,.061,.065,.15,V(side*.13,.19,0),V(side*.13,.32,0));
+  const leg=new T.Group();leg.position.set(side*.128,.98,0);group.add(leg);legs.push({leg,side});
+  cylinder(leg,shorts,.109,.122,.34,V(0,0,0),V(side*.012,-.34,0));
+  cylinder(leg,skinM,.073,.085,.47,V(side*.012,-.34,0),V(side*.012,-.81,0));mesh(leg,new T.SphereGeometry(.079,16,12),skinM,side*.012,-.35,0);
+  // High-top construction with a sculpted heel, toe box, midsole, tongue and laces.
+  const foot=mesh(leg,new T.CapsuleGeometry(.092,.16,6,18),shoes,side*.012,-.86,-.088);foot.rotation.x=Math.PI/2;
+  const heel=mesh(leg,new T.CapsuleGeometry(.079,.11,6,16),shoes,side*.012,-.76,.018);heel.scale.z=.78;
+  const outsole=mesh(leg,new T.CapsuleGeometry(.088,.17,5,16),sole,side*.012,-.934,-.09);outsole.rotation.x=Math.PI/2;outsole.scale.z=.35;
+  for(let j=0;j<4;j++)box(leg,sole,.119,.010,.013,side*.012,-.816+j*.011,-.145+j*.028);
+  const tongue=box(leg,shoes,.095,.110,.045,side*.012,-.785,-.049);
+  cylinder(leg,sole,.061,.065,.13,V(side*.012,-.77,0),V(side*.012,-.64,0));
  }
  const arms=[];
  for(const side of [-1,1]){
@@ -84,23 +90,27 @@ function person(parent,skin,kit,shoe,name){
  const jersey=texture(256,256,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#fff';c.font='bold 26px Arial';c.textAlign='center';c.fillText(name,128,48);c.font='900 138px Arial';c.fillText(name==='JD'?'23':'11',128,177)});
  const badge=mesh(group,new T.PlaneGeometry(.30,.30),new T.MeshBasicMaterial({map:jersey,transparent:true,depthWrite:false}),0,1.30,.166);
  const front=mesh(group,new T.PlaneGeometry(.26,.28),new T.MeshBasicMaterial({map:jersey,transparent:true,depthWrite:false}),0,1.30,-.166);front.rotation.y=Math.PI;
- return {group,shirt,shoes,arms,pose(p,defend=false){
-  for(const a of arms){a.arm.rotation.z=a.side*(defend?.70:.12+.18*p);a.arm.rotation.x=defend?-.95:-(.47+1.68*p);a.fore.rotation.x=defend?-1.0:-(.85-.6*p)}
+ return {group,shirt,shoes,arms,legs,pose(p,defend=false,step=0,dribble=false,jump=0){
+  const stride=dribble?Math.sin(step*8.5):0;
+  for(const l of legs)l.leg.rotation.x=l.side*stride*.40-jump*.16;
+  for(const a of arms){a.arm.rotation.z=a.side*(defend?.70:.12+.18*p);
+   a.arm.rotation.x=defend?-(.95+jump*.45):dribble?-(.45+.35*Math.sin(step*8.5+a.side*.6)):-(.47+1.68*p);
+   a.fore.rotation.x=defend?-1.0:dribble?-.37:-(.85-.6*p)}
  }};
 }
 export class HoopsRenderer{
- constructor(canvas,onLost){
+ constructor(canvas,onLost,court=0){
   this.canvas=canvas;this.onLost=onLost;this.lost=e=>{e.preventDefault();onLost?.()};canvas.addEventListener('webglcontextlost',this.lost);
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   this.renderer.setPixelRatio(Math.min(1.4,window.devicePixelRatio||1));this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.13;
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
   this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(46,1,.1,160);
-  this.look=V(0,2,0);this.cam=V(0,3.2,10);this.currentCourt=-1;this.setup(0);this.resize();
+  this.look=V(0,2,0);this.cam=V(0,3.2,10);this.currentCourt=-1;this.setup(court);this.resize();
  }
  setup(court){
   if(this.currentCourt===court)return;
   if(this.currentCourt>=0)this.clearScene();
-  this.currentCourt=court;this.snap=true;const s=this.scene,indoor=court===2;
+  this.currentCourt=court;this.snap=true;const s=this.scene,indoor=court>=2,arena=court===3;
   const sky=court===0?'#b2786d':court===1?'#0b1a32':'#131e34';s.background=new T.Color(sky);s.fog=new T.FogExp2(sky,indoor?.028:.018);
   s.add(new T.HemisphereLight(court===0?'#ffdbc2':'#b1ceff','#293941',1.45));
   const key=new T.DirectionalLight(court===0?'#ffce94':'#e2ecff',3.5);key.position.set(-6,10,7);s.add(key);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-9,right:9,top:10,bottom:-10,near:.5,far:28});key.shadow.bias=-.0005;
@@ -160,7 +170,8 @@ export class HoopsRenderer{
    }
   }else{
    for(let tier=0;tier<5;tier++){box(s,mat('#222c40'),25,.46,1.3,0,.35+tier*.54,-5.4-tier*.72);for(let x=-12;x<12;x+=.65)windows.push([x,.72+tier*.54,-4.82-tier*.72,.45,.39,.20])}
-   box(s,mat('#111c2b'),28,12,.5,0,6,-11);
+   box(s,mat(arena?'#11182c':'#202c32'),28,12,.5,0,6,-11);
+   if(arena){for(let x=-10;x<11;x+=4){box(s,plain('#66c6fa'),2.35,.11,.08,x,4.6,-9.6);box(s,mat('#374967'),2.0,.75,.14,x,5.05,-9.7)}}
    for(let x=-12;x<13;x+=4)box(s,steel,.22,12,.22,x,6,-10.65);
   }
   const inst=(items,material,colour)=>{if(!items.length)return;const o=new T.InstancedMesh(new T.BoxGeometry(1,1,1),material,items.length),d=new T.Object3D();items.forEach((v,i)=>{d.position.set(...v.slice(0,3));d.scale.set(...v.slice(3,6));d.updateMatrix();o.setMatrixAt(i,d.matrix);o.setColorAt(i,new T.Color(colour(i)))});s.add(o)};
@@ -189,27 +200,57 @@ export class HoopsRenderer{
   this.marker=mesh(s,new T.TorusGeometry(.35,.028,8,48),plain('#46e3b1'));this.marker.rotation.x=Math.PI/2;this.marker.position.y=.028;
  }
  setCosmetics(ball,kit,shoes){this.ballMat.color.set(ball);this.player.shirt.color.set(kit);this.player.shoes.color.set(shoes)}
- resize(){const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.fov=w/h<.8?54:44;this.camera.updateProjectionMatrix()}
+ resize(){const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.fov=fullBodyCamera({x:0,z:6.6},w/h).fov;this.snap=true;this.camera.updateProjectionMatrix()}
  draw(state){
-  const {spot,ball,flight=0,pose=0,defender,opponentShot=false,netPulse=0}=state;
-  this.player.group.position.set(spot.x,0,spot.z+.12);this.player.group.rotation.y=Math.atan2(spot.x,spot.z);
-  this.player.pose(pose,opponentShot);
-  const rival=defender||{x:spot.x*.70,z:spot.z*.69};
+  const {spot,ball,flight=0,pose=0,defender,opponentShot=false,netPulse=0,step=0,dribble=false,jump=0,guardJump=0,guard=null,playerAt=null}=state;
+  const player=playerAt||(!opponentShot?spot:guard||{x:spot.x*.82,z:spot.z-1});
+  this.player.group.position.set(player.x,opponentShot?guardJump:jump,player.z+.08);
+  this.player.group.rotation.y=opponentShot?Math.atan2(player.x-spot.x,player.z-spot.z):Math.atan2(spot.x,spot.z);
+  this.player.pose(pose,opponentShot,step,dribble&&!opponentShot,opponentShot?guardJump:jump);
+  const rival=opponentShot?spot:defender||{x:spot.x*.70,z:spot.z*.69};
   this.opponent.group.visible=!!defender||opponentShot;
-  this.opponent.group.position.set(opponentShot?spot.x:rival.x,0,opponentShot?spot.z:rival.z);
-  this.opponent.group.rotation.y=opponentShot?Math.atan2(spot.x,spot.z):Math.atan2(rival.x-spot.x,rival.z-spot.z);
-  this.opponent.pose(opponentShot?pose:0,!opponentShot);
-  this.player.group.visible=!opponentShot;
+  this.opponent.group.position.set(rival.x,opponentShot?jump*.55:0,rival.z);
+  this.opponent.group.rotation.y=opponentShot?Math.atan2(spot.x,spot.z):Math.atan2(rival.x-player.x,rival.z-player.z);
+  this.opponent.pose(opponentShot?pose:0,!opponentShot,step,dribble&&opponentShot,jump);
+  this.player.group.visible=true;
   this.ball.position.set(ball.x,ball.y,ball.z);this.ball.rotation.x=flight*5;this.ball.rotation.z=flight*2;
   this.net.scale.set(1+netPulse*.17,1+netPulse*.08,1+netPulse*.17);
   this.marker.position.x=spot.x;this.marker.position.z=spot.z;
-  const dist=Math.hypot(spot.x,spot.z),nx=spot.x/dist,nz=spot.z/dist;
-  const narrow=this.camera.aspect<.85;
-  const cam=V(spot.x+nx*3.45+nz*(narrow?.67:1.65),narrow?3.12:3.30,spot.z+nz*3.45-nx*(narrow?.67:1.65));
-  const look=V(spot.x*.20,2.05,spot.z*.22);
-  if(flight>0){const follow=Math.min(1,flight*.7);cam.lerp(V(ball.x+nx*3.4+nz*1.65,Math.max(2.75,ball.y+.65),ball.z+nz*3.65-nx*1.65),follow*.65);look.lerp(V(ball.x*.55,Math.max(2.15,Math.min(4.0,ball.y*.84)),ball.z*.55),follow*.65)}
-  if(this.snap){this.cam.copy(cam);this.look.copy(look);this.snap=false}else{this.cam.lerp(cam,.22);this.look.lerp(look,.23)}this.camera.position.copy(this.cam);this.camera.lookAt(this.look);this.renderer.render(this.scene,this.camera);
+  const dist=Math.max(.01,Math.hypot(player.x,player.z)),nx=player.x/dist,nz=player.z/dist;
+  const framing=fullBodyCamera(player,this.camera.aspect);
+  const cam=V(...framing.position),look=V(...framing.target);
+  // Keep feet in frame at rest; a restrained tracking move follows the ball
+  // only during flight without switching to a close-up of the head.
+  if(flight>0){const follow=Math.min(1,flight*.45);cam.lerp(V(ball.x+nx*5.0+nz*1.2,Math.max(3.5,ball.y+.5),ball.z+nz*5.6-nx*1.2),follow*.30);look.lerp(V(ball.x*.48,Math.max(1.58,Math.min(3.4,ball.y*.64)),ball.z*.48),follow*.35)}
+  if(this.snap){this.cam.copy(cam);this.look.copy(look);this.snap=false}else{this.cam.lerp(cam,.30);this.look.lerp(look,.33)}this.camera.position.copy(this.cam);this.camera.lookAt(this.look);this.renderer.render(this.scene,this.camera);
  }
  clearScene(){const g=new Set(),m=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)for(const a of Array.isArray(o.material)?o.material:[o.material]){m.add(a);for(const v of Object.values(a))if(v?.isTexture)textures.add(v)}});for(const x of g)x.dispose();for(const x of m)x.dispose();for(const x of textures)x.dispose();this.scene.clear()}
  dispose(){this.canvas.removeEventListener('webglcontextlost',this.lost);this.clearScene();this.renderer.dispose()}
+}
+
+// A dedicated, rotatable full-body dressing-room view. Shares the very same
+// model/materials used on the court; no remote avatar or extra dependencies.
+export class LockerRenderer{
+ constructor(canvas){
+  this.canvas=canvas;this.engine=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  this.engine.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));this.engine.outputColorSpace=T.SRGBColorSpace;this.engine.toneMapping=T.ACESFilmicToneMapping;this.engine.toneMappingExposure=1.15;
+  this.scene=new T.Scene();this.scene.background=new T.Color('#142637');
+  this.camera=new T.PerspectiveCamera(34,1,.1,25);
+  this.scene.add(new T.HemisphereLight('#eff5ff','#2c4360',2.1));
+  const key=new T.DirectionalLight('#fff0db',3.2);key.position.set(-3,5,-4);this.scene.add(key);
+  const rim=new T.DirectionalLight('#64caff',2.3);rim.position.set(4,3,3);this.scene.add(rim);
+  const platform=mesh(this.scene,new T.CylinderGeometry(1.04,1.13,.14,64),mat('#33495b',.36,.28),0,-.075,0);
+  const ring=mesh(this.scene,new T.TorusGeometry(1.04,.018,10,64),plain('#70d8f9'),0,-.009,0);ring.rotation.x=Math.PI/2;
+  this.player=person(this.scene,'#a97757','#e3e8ea','#eef2f6','JD');this.player.pose(0);
+  const tx=ballTextures();this.ballMat=new T.MeshStandardMaterial({color:'#e17b30',map:tx.colour,bumpMap:tx.bump,bumpScale:.006,roughness:.54});
+  this.ball=mesh(this.scene,new T.SphereGeometry(BALL_R,28,20),this.ballMat,.37,.99,-.21);
+ }
+ draw(angle,ball,kit,shoes){
+  const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
+  this.engine.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
+  const distance=this.camera.aspect<.72?4.45:3.75;
+  this.camera.position.set(Math.sin(angle)*distance,1.23,-Math.cos(angle)*distance);this.camera.lookAt(0,.99,0);
+  this.player.shirt.color.set(kit);this.player.shoes.color.set(shoes);this.ballMat.color.set(ball);this.engine.render(this.scene,this.camera);
+ }
+ dispose(){const geos=new Set(),mats=new Set(),tex=new Set();this.scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v?.isTexture)tex.add(v)}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of tex)t.dispose();this.engine.dispose()}
 }
