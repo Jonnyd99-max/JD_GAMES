@@ -284,3 +284,49 @@ test('UI wiring: smash mode, cue shop, coins, equipped cue perks', () => {
   assert.match(css, /\.pl-cue-card/);
   assert.match(css, /\.pl-mode-card/);
 });
+
+test('visible cushion nose matches all four collision planes, pocket openings use model radius', () => {
+  const ui = readFileSync(new URL('../public/pool.js', import.meta.url), 'utf8');
+  assert.match(ui, /right=OX\+M\.TABLE\.w,bottom=OY\+M\.TABLE\.h/);
+  assert.match(ui, /fillRect\(left,top,M\.TABLE\.w,M\.TABLE\.h\)/);
+  assert.match(ui, /drawRail\(\[left,top\],\[right,top\]/);
+  assert.match(ui, /drawRail\(\[left,bottom\],\[right,bottom\]/);
+  assert.match(ui, /drawRail\(\[left,top\],\[left,bottom\]/);
+  assert.match(ui, /drawRail\(\[right,top\],\[right,bottom\]/);
+  assert.match(ui, /arc\(OX\+p\.x,OY\+p\.y,p\.r,0,7\)/);
+  const {w,h,ballR:r}=M.TABLE;
+  for (const [x,y,angle,axis,expected] of [
+    [r+.2,250,Math.PI,'x',r], [w-r-.2,250,0,'x',w-r],
+    [250,r+.2,-Math.PI/2,'y',r], [250,h-r-.2,Math.PI/2,'y',h-r]
+  ]) {
+    const s=frameWith([0]);place(s,0,x,y);
+    const shot=M.simulateShot(s,{angle,power:.2});
+    assert.ok(shot.events.some(e=>e.type==='rail'&&e.id===0&&e.step===0));
+    assert.equal(shot.frames[0].find(b=>b.id===0)[axis],expected);
+    assert.equal(shot.potted.length,0);
+  }
+});
+
+test('all six model pocket openings capture centred entry; solid rail beside side pocket rebounds', () => {
+  for (const p of M.POCKETS) {
+    const s=frameWith([0]);place(s,0,500,250);
+    const r=M.simulateShot(s,{angle:Math.atan2(p.y-250,p.x-500),power:.7});
+    assert.ok(r.potted.includes(0), 'pocket '+JSON.stringify(p));
+    assert.equal(r.events[0].type,'pot','centred entry must not bounce first');
+  }
+  const s=frameWith([0]);place(s,0,545,60);
+  const shot=M.simulateShot(s,{angle:-Math.PI/2,power:.2});
+  assert.equal(shot.potted.length,0);
+  assert.ok(shot.events.some(e=>e.type==='rail'));
+});
+
+test('pool match layout constrains canvas in both orientations without changing menu flow', () => {
+  const css=readFileSync(new URL('../public/pool.css',import.meta.url),'utf8');
+  const ui=readFileSync(new URL('../public/pool.js',import.meta.url),'utf8');
+  assert.match(ui, /class="pl-table"><div class="pl-stage"><canvas width="1080" height="580"/);
+  assert.match(css, /#pool:not\(\.hide\):has\(\.pl-play:not\(\[hidden\]\)\)/);
+  assert.match(css, /height:100dvh/);
+  assert.match(css, /width:min\(100cqw,calc\(100cqh \* 1080 \/ 580\)\)/);
+  assert.match(css, /aspect-ratio:1080 \/ 580/);
+  assert.match(css, /grid-area:2\/2\/5\/3/);
+});

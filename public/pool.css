@@ -40,7 +40,7 @@
 .pl-tray i.down{opacity:.18;filter:grayscale(1)}
 .pl-status{text-align:center;color:#e2e8f0;font-weight:700;min-height:1.5em;margin:8px 0}
 .pl-stage{position:relative}
-.pl-stage canvas{display:block;width:min(97vw,1020px);height:auto;margin:0 auto;border-radius:22px;
+.pl-stage canvas{display:block;width:100%;max-width:1020px;height:auto;margin:0 auto;border-radius:22px;
  box-shadow:0 24px 60px rgba(0,0,0,.65);touch-action:none;cursor:crosshair}
 .pl-stage canvas:focus-visible{outline:3px solid #2dd4bf;outline-offset:3px}
 .pl-banner{position:absolute;inset:auto 0 42% 0;text-align:center;font-size:clamp(1.6rem,7vw,3rem);
@@ -91,3 +91,78 @@
 .pl-cue-stick{height:12px;border-radius:999px;transform:rotate(-4deg);margin:6px 0 10px;
  background:linear-gradient(90deg,var(--cue-accent),var(--cue) 35%,#1c0a00);box-shadow:0 6px 14px rgba(0,0,0,.45)}
 .pl-smash-stat{font-weight:800;color:#fde68a;font-size:.85rem}
+
+/* Keep the actual game on-screen; menu, shop and ladder remain scrollable.
+   A size-contained table area selects the largest undistorted canvas that
+   fits both available width and height, so input coordinates stay aligned. */
+.pl-table{min-width:0;min-height:0}
+.pl-stage{max-width:1020px;margin:auto}
+@media (max-width:600px), (orientation:landscape) and (max-height:600px){
+ #pool:not(.hide):has(.pl-play:not([hidden])){
+  box-sizing:border-box;height:100dvh;min-height:0;
+  padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto auto minmax(0,1fr) auto auto;gap:5px;
+ }
+ #pool:has(.pl-play:not([hidden]))>header{padding:0;gap:6px;border-bottom:0;min-width:0}
+ #pool:has(.pl-play:not([hidden]))>header b{font-size:15px;letter-spacing:.05em}
+ #pool:has(.pl-play:not([hidden]))>header .pl-eyebrow{display:none}
+ #pool .pl-play:not([hidden]){display:contents}
+ #pool .pl-play .pl-top{gap:4px;min-width:0}
+ #pool .pl-play .pl-round{font-size:10px;letter-spacing:0;line-height:1.2;min-width:0}
+ #pool .pl-play .pl-top .pl-btn,#pool:has(.pl-play:not([hidden]))>header .pl-btn{min-height:36px;padding:4px 7px;font-size:10px;letter-spacing:0;white-space:nowrap}
+ #pool .pl-play .pl-score{margin:0;gap:4px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+ #pool .pl-play .pl-score>div{min-width:0;padding:4px;border-radius:9px;line-height:1.12}
+ #pool .pl-play .pl-score small{font-size:9px;letter-spacing:.03em}
+ #pool .pl-play .pl-score b{font-size:14px;overflow-wrap:anywhere}
+ #pool .pl-play .pl-turn,#pool .pl-play .pl-smash-stat{display:block;font-size:10px;overflow-wrap:anywhere}
+ #pool .pl-play .pl-tray{min-height:12px;margin-top:2px;gap:2px}
+ #pool .pl-play .pl-tray i{width:13px;height:13px;font-size:7px}
+ #pool .pl-play .pl-status{margin:0;min-height:0;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+ #pool .pl-play .pl-table{grid-row:4;display:grid;place-items:center;container-type:size}
+ #pool .pl-play .pl-stage{width:min(100cqw,calc(100cqh * 1080 / 580));aspect-ratio:1080 / 580;max-width:none;margin:0}
+ #pool .pl-play .pl-stage canvas{width:100%;height:100%;max-width:none;border-radius:12px}
+ #pool .pl-play .pl-controls{grid-row:6;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px;margin:0;max-width:none;min-width:0}
+ #pool .pl-play .pl-fine{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ #pool .pl-play .pl-fine .pl-btn{font-size:11px;min-height:38px;padding:3px}
+ #pool .pl-play .pl-power{min-width:0}
+ #pool .pl-play .pl-power small{font-size:10px;letter-spacing:0}
+ #pool .pl-play .pl-power input{margin:0;min-height:32px}
+ #pool .pl-play .pl-spin{grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,28px);gap:3px;justify-content:center}
+ #pool .pl-play [data-pl="shoot"]{width:100%;min-height:44px;align-self:center;font-size:16px;padding:5px 8px}
+ #pool .pl-play>.pl-note{display:none}
+ #pool .pl-play .pl-modal{max-width:96%;max-height:100%;overflow:auto;margin:3px;padding:8px 12px;border-radius:12px;font-size:12px}
+ #pool .pl-play .pl-modal h2{font-size:18px;margin:3px 0}
+ #pool .pl-play .pl-dialog-copy{margin:4px 0}
+ #pool .pl-play .pl-dialog-actions{margin-top:6px;gap:4px}
+ #pool .pl-play .pl-dialog-actions .pl-btn{min-height:34px;font-size:11px;padding:5px 8px}
+}
+@media (orientation:landscape) and (max-height:600px) and (min-width:500px){
+ #pool:not(.hide):has(.pl-play:not([hidden])){
+  grid-template-columns:minmax(0,1fr) clamp(180px,32vw,270px);
+  grid-template-rows:auto auto minmax(0,1fr) auto;gap:4px 8px;
+ }
+ #pool:has(.pl-play:not([hidden]))>header{grid-area:1/1}
+ #pool .pl-play .pl-top{grid-area:1/2;display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+ #pool .pl-play .pl-top .pl-btn{font-size:9px;padding:4px}
+ #pool .pl-play .pl-score{grid-area:2/1}
+ #pool .pl-play .pl-table{grid-area:3/1}
+ #pool .pl-play .pl-status{grid-area:4/1}
+ #pool .pl-play .pl-controls{
+  grid-area:2/2/5/3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-content:center;gap:6px;padding:6px;border:1px solid #164e63;border-radius:12px;background:rgba(2,6,23,.65);
+ }
+ #pool .pl-play .pl-fine,#pool .pl-play .pl-power{grid-column:1/-1}
+ #pool .pl-play .pl-spin{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,28px);gap:2px}
+ #pool .pl-play [data-pl="shoot"]{font-size:14px}
+}
+@media (orientation:landscape) and (max-height:330px) and (min-width:500px){
+ #pool .pl-play .pl-controls{gap:3px;padding:4px}
+ #pool .pl-play .pl-fine .pl-btn{min-height:32px}
+ #pool .pl-play .pl-spin{grid-template-rows:repeat(3,26px)}
+ #pool .pl-play [data-pl="shoot"]{min-height:40px}
+}
+@media (orientation:portrait) and (max-width:600px){
+ #pool .pl-play .pl-spin{grid-template-rows:repeat(3,36px)}
+ #pool .pl-play .pl-fine .pl-btn{min-height:44px}
+}

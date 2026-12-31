@@ -61,10 +61,10 @@ panel.innerHTML=`<header><button class="pl-btn" data-pl="home">‹ JD GAMES</but
    <div class="pl-side rival"><small class="pl-rival-name">RIVAL</small><b class="pl-group-rival">OPEN TABLE</b><span class="pl-tray pl-tray-rival"></span></div>
   </div>
   <p class="pl-status" role="status" aria-live="polite"></p>
-  <div class="pl-stage"><canvas width="1080" height="580" tabindex="0" role="application" aria-label="Pool table. Drag to aim with a guide line, set power and spin, then press Shoot. Arrow keys fine-aim, Space shoots."></canvas>
+  <div class="pl-table"><div class="pl-stage"><canvas width="1080" height="580" tabindex="0" role="application" aria-label="Pool table. Drag to aim with a guide line, set power and spin, then press Shoot. Arrow keys fine-aim, Space shoots."></canvas>
    <div class="pl-banner" aria-hidden="true"></div>
    <div class="pl-overlay" hidden><div class="pl-modal" role="dialog" aria-modal="true" aria-labelledby="pl-dialog-title"><h2 id="pl-dialog-title"></h2><p class="pl-dialog-copy"></p><div class="pl-dialog-actions"></div></div></div>
-  </div>
+  </div></div>
   <div class="pl-controls">
    <div class="pl-fine"><button class="pl-btn" data-pl="aim-left" aria-label="Fine aim left">‹ AIM</button><button class="pl-btn" data-pl="aim-right" aria-label="Fine aim right">AIM ›</button></div>
    <label class="pl-power"><small>POWER <span class="pl-power-val"></span></small><input type="range" min="5" max="100" value="45" aria-label="Shot power"></label>
@@ -85,7 +85,11 @@ card.onclick=()=>{window.showMenu();active=true;window.show('pool');showMenu()};
 
 function persist(){try{localStorage.setItem(M.SAVE_KEY,JSON.stringify(save))}catch{storageNote='Save unavailable. Progress is kept for this session only.'}}
 function refreshSave(){try{const raw=localStorage.getItem(M.SAVE_KEY);if(raw)save=M.normaliseSave(JSON.parse(raw))}catch{}}
-function renderSound(){$('[data-pl="sound"]').textContent=muted?'SOUND (ALL GAMES): OFF':'SOUND (ALL GAMES): ON'}
+function renderSound(){
+ const btn=$('[data-pl="sound"]');btn.textContent=muted?'SOUND: OFF':'SOUND: ON';
+ btn.setAttribute('aria-label',muted?'Turn sound on for all games':'Turn sound off for all games');
+ btn.setAttribute('aria-pressed',String(!muted));
+}
 document.addEventListener('jd:sound-muted',e=>{muted=!!e.detail;renderSound()});
 let runCue=null;const equippedCue=()=>runCue||M.cueById(save.equippedCue);
 function renderMenu(){
@@ -383,7 +387,21 @@ function draw(){
  ctx.strokeStyle='#f59e0b';ctx.lineWidth=2;ctx.stroke();
  const cloth=ctx.createRadialGradient(W/2,H/2,60,W/2,H/2,640);
  cloth.addColorStop(0,'#0f766e');cloth.addColorStop(.7,'#115e59');cloth.addColorStop(1,'#042f2e');
- ctx.fillStyle=cloth;ctx.fillRect(OX-18,OY-18,M.TABLE.w+36,M.TABLE.h+36);
+ // The physics plane is exactly [0,w] × [0,h]. Its outer edge is
+ // the cushion nose; a ball's centre rebounds one ball radius inside it.
+ // Draw the raised rails OUTSIDE that plane, never extra playable green.
+ const left=OX,top=OY,right=OX+M.TABLE.w,bottom=OY+M.TABLE.h,railDepth=18;
+ ctx.fillStyle=cloth;ctx.fillRect(left,top,M.TABLE.w,M.TABLE.h);
+ const drawRail=(innerA,innerB,outerA,outerB)=>{
+  const g=ctx.createLinearGradient(innerA[0],innerA[1],outerA[0],outerA[1]);
+  g.addColorStop(0,'#2dd4bf');g.addColorStop(.18,'#0f766e');g.addColorStop(.8,'#064e3b');g.addColorStop(1,'#022c22');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(...innerA);ctx.lineTo(...innerB);ctx.lineTo(...outerB);ctx.lineTo(...outerA);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#99f6e4';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(...innerA);ctx.lineTo(...innerB);ctx.stroke();
+ };
+ drawRail([left,top],[right,top],[left-railDepth,top-railDepth],[right+railDepth,top-railDepth]);
+ drawRail([left,bottom],[right,bottom],[left-railDepth,bottom+railDepth],[right+railDepth,bottom+railDepth]);
+ drawRail([left,top],[left,bottom],[left-railDepth,top-railDepth],[left-railDepth,bottom+railDepth]);
+ drawRail([right,top],[right,bottom],[right+railDepth,top-railDepth],[right+railDepth,bottom+railDepth]);
  // Baulk line + spots.
  ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineWidth=2;
  ctx.beginPath();ctx.moveTo(OX+250,OY);ctx.lineTo(OX+250,OY+M.TABLE.h);ctx.stroke();
@@ -395,9 +413,11 @@ function draw(){
  for(let i=1;i<4;i++)for(const x of [22,W-22]){ctx.beginPath();ctx.arc(x,OY+i*125,4,0,7);ctx.fill()}
  // Pockets.
  for(const p of M.POCKETS){
-  const g=ctx.createRadialGradient(OX+p.x,OY+p.y,2,OX+p.x,OY+p.y,p.r+6);
-  g.addColorStop(0,'#000');g.addColorStop(.8,'#0f172a');g.addColorStop(1,'#b45309');
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r+4,0,7);ctx.fill();
+  // The dark opening uses the model's capture radius; the lip is decorative.
+  ctx.fillStyle='#78350f';ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r+3,0,7);ctx.fill();
+  const g=ctx.createRadialGradient(OX+p.x,OY+p.y,2,OX+p.x,OY+p.y,p.r);
+  g.addColorStop(0,'#000');g.addColorStop(.8,'#020617');g.addColorStop(1,'#0f172a');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r,0,7);ctx.fill();
   if(equippedCue().luck){ctx.save();ctx.strokeStyle='rgba(253,224,71,.85)';ctx.setLineDash([4,4]);
    ctx.beginPath();ctx.arc(OX+p.x,OY+p.y,p.r+equippedCue().luck,0,7);ctx.stroke();ctx.restore()}
  }
