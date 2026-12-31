@@ -46,11 +46,20 @@ function ballTextures(){
  const bump=texture(512,256,(c,w,h)=>{c.fillStyle='#777';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){c.fillStyle='rgba(255,255,255,.32)';c.beginPath();c.arc(x+rnd(),y+rnd(),1.1,0,6.283);c.fill()}});
  return {colour,bump};
 }
+// The faces and toe boxes point along local -Z. Positive X rotation
+// moves a downward limb forward; elbows bend only in that direction.
+export function armPose(side,p,defend=false,step=0,dribble=false,jump=0,idle=false){
+ if(idle)return {upper:.035,elbow:.14,spread:side*.08};
+ if(defend)return {upper:.40+jump*2.12,elbow:.76-jump*.40,spread:side*(.50-jump*.27)};
+ if(dribble)return side===1?{upper:.40+Math.sin(step*8.5)*.18,elbow:.38,spread:side*.15}:{upper:.16-Math.sin(step*8.5)*.24,elbow:.52,spread:side*.13};
+ return {upper:.38+1.91*p,elbow:.92-.60*p,spread:side*(.16-.08*p)};
+}
 function person(parent,skin,kit,shoe,name){
  const group=new T.Group();parent.add(group);
  const skinM=mat(skin,.8),shirt=mat(kit,.86),shorts=mat('#172330',.83),shoes=mat(shoe,.61),sole=mat('#fcfcf4',.67),hair=mat('#211713',.82);
  // Tapered fabric torso and rounded shoulders, anatomically proportioned limbs.
  const torso=mesh(group,new T.LatheGeometry([new T.Vector2(0,-.28),new T.Vector2(.185,-.27),new T.Vector2(.216,-.12),new T.Vector2(.25,.08),new T.Vector2(.255,.17),new T.Vector2(.20,.25),new T.Vector2(.082,.29),new T.Vector2(0,.29)],28),shirt,0,1.3,0);torso.scale.z=.65;
+ const trim=mat('#c5d6df',.8);const collar=mesh(group,new T.TorusGeometry(.10,.012,9,24),trim,0,1.583,0);collar.rotation.x=Math.PI/2;
  const hip=mesh(group,new T.CapsuleGeometry(.181,.11,5,14),shorts,0,.95,0);hip.scale.z=.84;
  const neck=mesh(group,new T.CylinderGeometry(.078,.086,.13,12),skinM,0,1.62,0);
  const head=mesh(group,new T.SphereGeometry(.145,28,24),skinM,0,1.78,0);head.scale.set(.91,1.13,.94);
@@ -90,22 +99,21 @@ function person(parent,skin,kit,shoe,name){
  const jersey=texture(256,256,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#fff';c.font='bold 26px Arial';c.textAlign='center';c.fillText(name,128,48);c.font='900 138px Arial';c.fillText(name==='JD'?'23':'11',128,177)});
  const badge=mesh(group,new T.PlaneGeometry(.30,.30),new T.MeshBasicMaterial({map:jersey,transparent:true,depthWrite:false}),0,1.30,.166);
  const front=mesh(group,new T.PlaneGeometry(.26,.28),new T.MeshBasicMaterial({map:jersey,transparent:true,depthWrite:false}),0,1.30,-.166);front.rotation.y=Math.PI;
- return {group,shirt,shoes,arms,legs,pose(p,defend=false,step=0,dribble=false,jump=0){
+ return {group,shirt,shoes,arms,legs,pose(p,defend=false,step=0,dribble=false,jump=0,idle=false){
   const stride=dribble?Math.sin(step*8.5):0;
   for(const l of legs)l.leg.rotation.x=l.side*stride*.40-jump*.16;
-  for(const a of arms){a.arm.rotation.z=a.side*(defend?.70:.12+.18*p);
-   a.arm.rotation.x=defend?-(.95+jump*.45):dribble?-(.45+.35*Math.sin(step*8.5+a.side*.6)):-(.47+1.68*p);
-   a.fore.rotation.x=defend?-1.0:dribble?-.37:-(.85-.6*p)}
+  for(const a of arms){const angles=armPose(a.side,p,defend,step,dribble,jump,idle);a.arm.rotation.z=angles.spread;
+   a.arm.rotation.x=angles.upper;a.fore.rotation.x=angles.elbow}
  }};
 }
 export class HoopsRenderer{
  constructor(canvas,onLost,court=0){
-  this.canvas=canvas;this.onLost=onLost;this.lost=e=>{e.preventDefault();onLost?.()};canvas.addEventListener('webglcontextlost',this.lost);
-  this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  this.renderer.setPixelRatio(Math.min(1.4,window.devicePixelRatio||1));this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.13;
+  this.canvas=canvas;this.onLost=onLost;this.disposed=false;this.lost=e=>{e.preventDefault();if(!this.disposed)onLost?.()};
+  this.renderer=new T.WebGLRenderer({canvas,antialias:(window.devicePixelRatio||1)<2,powerPreference:'default'});canvas.addEventListener('webglcontextlost',this.lost);
+  this.renderer.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.13;
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
   this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(46,1,.1,160);
-  this.look=V(0,2,0);this.cam=V(0,3.2,10);this.currentCourt=-1;this.setup(court);this.resize();
+  this.look=V(0,2,0);this.cam=V(0,3.2,10);this.currentCourt=-1;try{this.setup(court);this.resize()}catch(e){this.dispose();throw e}
  }
  setup(court){
   if(this.currentCourt===court)return;
@@ -113,7 +121,7 @@ export class HoopsRenderer{
   this.currentCourt=court;this.snap=true;const s=this.scene,indoor=court>=2,arena=court===3;
   const sky=court===0?'#b2786d':court===1?'#0b1a32':'#131e34';s.background=new T.Color(sky);s.fog=new T.FogExp2(sky,indoor?.028:.018);
   s.add(new T.HemisphereLight(court===0?'#ffdbc2':'#b1ceff','#293941',1.45));
-  const key=new T.DirectionalLight(court===0?'#ffce94':'#e2ecff',3.5);key.position.set(-6,10,7);s.add(key);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-9,right:9,top:10,bottom:-10,near:.5,far:28});key.shadow.bias=-.0005;
+  const key=new T.DirectionalLight(court===0?'#ffce94':'#e2ecff',3.5);key.position.set(-6,10,7);s.add(key);key.castShadow=true;key.shadow.mapSize.set((window.devicePixelRatio||1)>1.5?512:1024,(window.devicePixelRatio||1)>1.5?512:1024);Object.assign(key.shadow.camera,{left:-9,right:9,top:10,bottom:-10,near:.5,far:28});key.shadow.bias=-.0005;
   const fill=new T.DirectionalLight(court===0?'#a8d7ff':'#82bfff',1.1);fill.position.set(6,7,-4);s.add(fill);
   const floor=mesh(s,new T.PlaneGeometry(16,15),new T.MeshStandardMaterial({map:asphalt(indoor),roughness:indoor?.48:.86}),0,0,6.5);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
   box(s,mat('#17262e'),22,.18,21,0,-.11,6);
@@ -180,7 +188,7 @@ export class HoopsRenderer{
    this.backdropReady=false;
    const matte=mesh(s,new T.PlaneGeometry(49,32.67),new T.MeshBasicMaterial({color:court===1?'#abb9d2':'#ffffff',fog:false,toneMapped:false}),0,6.5,-17.5);
    matte.material.depthWrite=false;matte.renderOrder=-2;matte.visible=false;
-   const imageMap=new T.TextureLoader().load(url.href,tex=>{if(matte.parent){tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;matte.visible=true;matte.material.needsUpdate=true;this.backdropReady=true}else tex.dispose()},undefined,()=>{this.backdropReady=true});
+   const imageMap=new T.TextureLoader().load(url.href,tex=>{if(!this.disposed&&matte.parent){tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;matte.visible=true;matte.material.needsUpdate=true;this.backdropReady=true}else tex.dispose()},undefined,()=>{this.backdropReady=true});
    matte.material.map=imageMap;
   }else{
    inst(buildings,mat('#ffffff',.92),i=>['#2a3646','#354250','#4d4650','#3b4150'][i%4]);
@@ -200,8 +208,9 @@ export class HoopsRenderer{
   this.marker=mesh(s,new T.TorusGeometry(.35,.028,8,48),plain('#46e3b1'));this.marker.rotation.x=Math.PI/2;this.marker.position.y=.028;
  }
  setCosmetics(ball,kit,shoes){this.ballMat.color.set(ball);this.player.shirt.color.set(kit);this.player.shoes.color.set(shoes)}
- resize(){const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.fov=fullBodyCamera({x:0,z:6.6},w/h).fov;this.snap=true;this.camera.updateProjectionMatrix()}
+ resize(){const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(this.disposed||!w||!h)return;if(this.width===w&&this.height===h)return;this.width=w;this.height=h;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.fov=fullBodyCamera({x:0,z:6.6},w/h).fov;this.snap=true;this.camera.updateProjectionMatrix()}
  draw(state){
+  if(this.disposed||this.renderer.getContext().isContextLost())throw new Error('Court graphics context lost');
   const {spot,ball,flight=0,pose=0,defender,opponentShot=false,netPulse=0,step=0,dribble=false,jump=0,guardJump=0,guard=null,playerAt=null}=state;
   const player=playerAt||(!opponentShot?spot:guard||{x:spot.x*.82,z:spot.z-1});
   this.player.group.position.set(player.x,opponentShot?guardJump:jump,player.z+.08);
@@ -224,33 +233,34 @@ export class HoopsRenderer{
   if(flight>0){const follow=Math.min(1,flight*.45);cam.lerp(V(ball.x+nx*5.0+nz*1.2,Math.max(3.5,ball.y+.5),ball.z+nz*5.6-nx*1.2),follow*.30);look.lerp(V(ball.x*.48,Math.max(1.58,Math.min(3.4,ball.y*.64)),ball.z*.48),follow*.35)}
   if(this.snap){this.cam.copy(cam);this.look.copy(look);this.snap=false}else{this.cam.lerp(cam,.30);this.look.lerp(look,.33)}this.camera.position.copy(this.cam);this.camera.lookAt(this.look);this.renderer.render(this.scene,this.camera);
  }
- clearScene(){const g=new Set(),m=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)for(const a of Array.isArray(o.material)?o.material:[o.material]){m.add(a);for(const v of Object.values(a))if(v?.isTexture)textures.add(v)}});for(const x of g)x.dispose();for(const x of m)x.dispose();for(const x of textures)x.dispose();this.scene.clear()}
- dispose(){this.canvas.removeEventListener('webglcontextlost',this.lost);this.clearScene();this.renderer.dispose()}
+ clearScene(){const g=new Set(),m=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.shadow)o.shadow.dispose();if(o.isInstancedMesh)o.dispose();if(o.geometry)g.add(o.geometry);if(o.material)for(const a of Array.isArray(o.material)?o.material:[o.material]){m.add(a);for(const v of Object.values(a))if(v?.isTexture)textures.add(v)}});for(const x of g)x.dispose();for(const x of m)x.dispose();for(const x of textures)x.dispose();this.scene.clear()}
+ dispose(){if(this.disposed)return;this.disposed=true;this.canvas.removeEventListener('webglcontextlost',this.lost);try{this.clearScene()}finally{this.renderer.dispose();try{this.renderer.forceContextLoss()}catch{}}}
 }
 
 // A dedicated, rotatable full-body dressing-room view. Shares the very same
 // model/materials used on the court; no remote avatar or extra dependencies.
 export class LockerRenderer{
  constructor(canvas){
-  this.canvas=canvas;this.engine=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  this.engine.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));this.engine.outputColorSpace=T.SRGBColorSpace;this.engine.toneMapping=T.ACESFilmicToneMapping;this.engine.toneMappingExposure=1.15;
-  this.scene=new T.Scene();this.scene.background=new T.Color('#142637');
+  this.canvas=canvas;this.disposed=false;this.engine=new T.WebGLRenderer({canvas,antialias:(window.devicePixelRatio||1)<2,powerPreference:'default'});
+  this.engine.setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));this.engine.outputColorSpace=T.SRGBColorSpace;this.engine.toneMapping=T.ACESFilmicToneMapping;this.engine.toneMappingExposure=1.15;
+  this.scene=new T.Scene();try{this.scene.background=new T.Color('#142637');
   this.camera=new T.PerspectiveCamera(34,1,.1,25);
   this.scene.add(new T.HemisphereLight('#eff5ff','#2c4360',2.1));
   const key=new T.DirectionalLight('#fff0db',3.2);key.position.set(-3,5,-4);this.scene.add(key);
   const rim=new T.DirectionalLight('#64caff',2.3);rim.position.set(4,3,3);this.scene.add(rim);
   const platform=mesh(this.scene,new T.CylinderGeometry(1.04,1.13,.14,64),mat('#33495b',.36,.28),0,-.075,0);
   const ring=mesh(this.scene,new T.TorusGeometry(1.04,.018,10,64),plain('#70d8f9'),0,-.009,0);ring.rotation.x=Math.PI/2;
-  this.player=person(this.scene,'#a97757','#e3e8ea','#eef2f6','JD');this.player.pose(0);
+  this.player=person(this.scene,'#a97757','#e3e8ea','#eef2f6','JD');this.player.pose(0,false,0,false,0,true);
   const tx=ballTextures();this.ballMat=new T.MeshStandardMaterial({color:'#e17b30',map:tx.colour,bumpMap:tx.bump,bumpScale:.006,roughness:.54});
   this.ball=mesh(this.scene,new T.SphereGeometry(BALL_R,28,20),this.ballMat,.37,.99,-.21);
+  }catch(e){this.dispose();throw e}
  }
  draw(angle,ball,kit,shoes){
-  const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
-  this.engine.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
+  if(this.disposed||this.engine.getContext().isContextLost())throw new Error('Locker graphics context lost');const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
+  if(this.width!==w||this.height!==h){this.width=w;this.height=h;this.engine.setSize(w,h,false)}this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
   const distance=this.camera.aspect<.72?4.45:3.75;
   this.camera.position.set(Math.sin(angle)*distance,1.23,-Math.cos(angle)*distance);this.camera.lookAt(0,.99,0);
   this.player.shirt.color.set(kit);this.player.shoes.color.set(shoes);this.ballMat.color.set(ball);this.engine.render(this.scene,this.camera);
  }
- dispose(){const geos=new Set(),mats=new Set(),tex=new Set();this.scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v?.isTexture)tex.add(v)}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of tex)t.dispose();this.engine.dispose()}
+ dispose(){if(this.disposed)return;this.disposed=true;const geos=new Set(),mats=new Set(),tex=new Set();this.scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){mats.add(m);for(const v of Object.values(m))if(v?.isTexture)tex.add(v)}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of tex)t.dispose();this.scene.clear();this.engine.dispose();try{this.engine.forceContextLoss()}catch{}}
 }

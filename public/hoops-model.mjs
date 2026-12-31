@@ -23,7 +23,25 @@ export const COSMETICS=[
  {id:'purple',name:'Night violet',type:'kit',colour:'#9259ed',cost:220},
  {id:'trainer-white',name:'Court Classics',type:'shoes',colour:'#eef2f6',cost:0},
  {id:'trainer-red',name:'Crimson Highs',type:'shoes',colour:'#d53b4b',cost:110},
- {id:'trainer-blue',name:'Aqua Flight',type:'shoes',colour:'#22c8d8',cost:170}
+ {id:'trainer-blue',name:'Aqua Flight',type:'shoes',colour:'#22c8d8',cost:170},
+ {id:'ball-lime',name:'Neon Court',type:'ball',colour:'#a9e847',cost:310,rank:2},
+ {id:'ball-coral',name:'Solar Flare',type:'ball',colour:'#ff6154',cost:470,rank:3},
+ {id:'ball-royal',name:'Royal Grip',type:'ball',colour:'#7466ff',cost:650,rank:4},
+ {id:'ball-mint',name:'Jade Signature',type:'ball',colour:'#0ebf88',cost:850,rank:5},
+ {id:'ball-pearl',name:'Pearl Finals',type:'ball',colour:'#e7e1ce',cost:1250,rank:6},
+ {id:'ball-gold',name:'Golden Dynasty',type:'ball',colour:'#eeb53f',cost:2000,champion:true},
+ {id:'kit-green',name:'Emerald City',type:'kit',colour:'#12a263',cost:280,rank:2},
+ {id:'kit-red',name:'Crimson Away',type:'kit',colour:'#bd263b',cost:430,rank:3},
+ {id:'kit-blue',name:'Skyline Blue',type:'kit',colour:'#277bc8',cost:600,rank:4},
+ {id:'kit-black',name:'Blackout Pro',type:'kit',colour:'#252935',cost:800,rank:5},
+ {id:'kit-gold',name:'Championship Gold',type:'kit',colour:'#c99a35',cost:1150,rank:6},
+ {id:'kit-cup',name:'Cup Champion',type:'kit',colour:'#c0a3ee',cost:1750,titles:1},
+ {id:'trainer-green',name:'Volt Jump',type:'shoes',colour:'#8cde35',cost:320,rank:2},
+ {id:'trainer-orange',name:'Sunset Air',type:'shoes',colour:'#f29b36',cost:460,rank:3},
+ {id:'trainer-purple',name:'Violet Storm',type:'shoes',colour:'#a05bea',cost:640,rank:4},
+ {id:'trainer-black',name:'Midnight Flight',type:'shoes',colour:'#292f3c',cost:850,rank:5},
+ {id:'trainer-gold',name:'Finals Edition',type:'shoes',colour:'#e6b440',cost:1250,rank:6},
+ {id:'trainer-ice',name:'Perfect Twenty',type:'shoes',colour:'#9adeff',cost:1800,best:20}
 ];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const count=(v,def=0)=>Number.isFinite(v)?clamp(Math.floor(v),0,1e8):def;
@@ -35,9 +53,15 @@ export function normaliseSave(raw){
  return {version:2,coins:count(r.coins,100),unlocked:clamp(Math.max(count(r.unlocked),legacyChampion?3:0),0,COURTS.length-1),cityChampion:legacyChampion,champion:r.version===2&&!!r.champion,titles:count(r.titles),
   wins:count(r.wins),matches:count(r.matches),shots:count(r.shots),baskets:Math.min(count(r.baskets),count(r.shots)),best:clamp(count(r.best),0,20),owned,equipped};
 }
+export function equipmentUnlocked(s,item){
+ return s.owned.includes(item.id)||((item.rank==null||s.unlocked>=item.rank)&&(item.titles==null||s.titles>=item.titles)&&(!item.champion||s.champion)&&(item.best==null||s.best>=item.best));
+}
+export function equipmentRequirement(item){
+ return item.champion?'Win the world title':item.titles?'Win the Street Cup':item.best?'Score 20 in 3PT contest':item.rank!=null?'Unlock rival '+(item.rank+1):'Available now';
+}
 export function buyOrEquip(raw,id){
  const s=normaliseSave(raw),item=COSMETICS.find(c=>c.id===id);if(!item)return {save:s,ok:false};
- if(!s.owned.includes(id)){if(s.coins<item.cost)return {save:s,ok:false};s.coins-=item.cost;s.owned.push(id)}
+ if(!s.owned.includes(id)){if(!equipmentUnlocked(s,item)||s.coins<item.cost)return {save:s,ok:false};s.coins-=item.cost;s.owned.push(id)}
  s.equipped[item.type]=id;return {save:s,ok:true};
 }
 export const pointsFor=spot=>Math.hypot(spot.x,spot.z)>=6.2?3:2;
@@ -64,14 +88,44 @@ export function advancePossession(state,input,seconds,court){
  if(gap<separation&&gap>0){defender.x=next.x+(defender.x-next.x)*separation/gap;defender.z=next.z+(defender.z-next.z)*separation/gap}
  return {player:next,defender,time:Math.max(0,state.time-dt),travel:state.travel+Math.hypot(next.x-p.x,next.z-p.z)};
 }
-export function newDefence(spot,court){return {rival:{...spot},guard:{x:spot.x*.82,z:Math.max(.65,spot.z-1.07)},elapsed:0,court}}
-export function advanceDefence(state,input,seconds){
- const dt=clamp(seconds,0,.06),skill=COURTS[state.court]?.skill??.5;
- const target={x:state.rival.x+(state.rival.x<0?.35:-.35)*dt,z:Math.max(1.5,state.rival.z-(.35+skill*.55)*dt)};
- const guard=moveTowards(state.guard,{x:clamp(state.guard.x+(Number(input?.x)||0),-6.1,6.1),z:clamp(state.guard.z+(Number(input?.z)||0),.6,8)},3.6*dt);
- return {...state,rival:target,guard,elapsed:state.elapsed+dt};
+// Every rival varies the lane on each possession. The dribble route is
+// continuous in world coordinates, independent of frame rate. A stationary
+// defender is left behind; the user must track the ball and stay goal-side.
+export const DEFENCE_SECONDS=2.75;
+export function newDefence(spot,court,round=0){
+ const side=spot.x>2?-1:spot.x<-2?1:((court+round)%2?1:-1);
+ return {rival:{...spot},origin:{...spot},guard:{x:spot.x,z:Math.max(.65,spot.z-1.02)},elapsed:0,court,round,side};
 }
-export function timedContest(state,f){const distance=Math.hypot(state.guard.x-state.rival.x,state.guard.z-state.rival.z);return f>=.76&&f<=.92&&distance<=1.85}
+export function blockWindow(state){
+ const skill=COURTS[state.court]?.skill??.5;
+ return {start:.77+skill*.025,end:.93-skill*.045};
+}
+const smooth=f=>{f=clamp(f,0,1);return f*f*(3-2*f)};
+export function advanceDefence(state,input,seconds){
+ const dt=clamp(seconds,0,.06),skill=COURTS[state.court]?.skill??.5,elapsed=Math.min(DEFENCE_SECONDS,state.elapsed+dt);
+ const f=elapsed/DEFENCE_SECONDS,side=state.side,o=state.origin;
+ // Readable short hesitation then decisive lateral crossover. The final
+ // gather is held still during the release so a valid block cannot teleport.
+ const sway=-side*(.28+skill*.24)*smooth(f/.20)*(1-smooth((f-.20)/.23));
+ const cross=side*(2.05+skill*.72)*smooth((f-.22)/.53);
+ const drive=(.77+skill*.42)*smooth((f-.26)/.49);
+ const rival={x:clamp(o.x+sway+cross,-5.8,5.8),z:Math.max(1.5,o.z-drive)};
+ let x=clamp(Number(input?.x)||0,-1,1),z=clamp(Number(input?.z)||0,-1,1);
+ const length=Math.hypot(x,z);if(length>1){x/=length;z/=length}
+ let guard={x:clamp(state.guard.x+x*3.7*dt,-6.1,6.1),z:clamp(state.guard.z+z*3.7*dt,.6,8)};
+ // Bodies cannot overlap, so chasing straight at the shooter is not enough.
+ let dx=guard.x-rival.x,dz=guard.z-rival.z,d=Math.hypot(dx,dz);
+ if(d<.56){if(d<.001){dx=0;dz=-1;d=1}guard={x:rival.x+dx*.56/d,z:rival.z+dz*.56/d}}
+ return {...state,rival,guard,elapsed};
+}
+export function blockPosition(state){
+ const g=state.guard,r=state.rival,dx=g.x-r.x,dz=g.z-r.z,distance=Math.hypot(dx,dz);
+ const hoopDist=Math.max(.01,Math.hypot(r.x,r.z)),front=-(dx*r.x+dz*r.z)/hoopDist;
+ return {distance,front,inRange:distance<=1.08&&front>=.18};
+}
+export function timedContest(state,f){
+ const w=blockWindow(state);return f>=w.start&&f<=w.end&&blockPosition(state).inRange;
+}
 
 export function shotTarget(spot,contest=0){
  const dist=Math.hypot(spot.x,spot.z);
@@ -154,10 +208,10 @@ export function settle(raw,run){
  else save.best=Math.max(save.best,run.you);
  return {save,run:{...run,settled:true},reward};
 }
-export function rivalRelease(court,spot,random,blocked){
+export function rivalRelease(court,spot,random,blocked,coverage=0){
  const skill=COURTS[court].skill,target=shotTarget(spot);
- const error=(random()-.5)*(.63-skill*.43)+(blocked?.19:0);
- const aim=(random()-.5)*(.90-skill*.60)+(blocked?.28:0);
+ const error=(random()-.5)*(.63-skill*.43+coverage*.12)+(blocked?.19:0);
+ const aim=(random()-.5)*(.90-skill*.60+coverage*.12)+(blocked?.28:0);
  const shot=releaseShot(spot,clamp(target.centre+error,0,1),aim,0);
  if(blocked){
   // A well-timed defender actually knocks the released ball off its path.

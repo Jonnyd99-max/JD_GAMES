@@ -12,14 +12,14 @@ panel.innerHTML=`<div class="hh-shell">
  <button class="hh-contest hh-tournament" data-hh="tournament"><span><small>3-ROUND KNOCKOUT</small><b>STREET CUP</b><span class="hh-cup-info">Win three matches to lift the cup</span></span><strong>PLAY ›</strong></button>
  <h2>LOCKER ROOM <small>TRY BEFORE BUYING</small></h2>
  <div class="hh-locker"><div class="hh-preview-stage"><canvas class="hh-locker-canvas" aria-label="Rotate full-body player preview" hidden></canvas><div class="hh-locker-fallback"></div><div class="hh-preview-label">FULL-BODY EQUIPMENT PREVIEW</div><button class="hh-btn hh-preview-open" data-hh="preview">OPEN 3D PREVIEW</button><div class="hh-rotate" hidden><button class="hh-btn" data-hh="rotate-left" aria-label="Rotate player left">↺</button><button class="hh-btn" data-hh="rotate-right" aria-label="Rotate player right">↻</button></div></div><div class="hh-preview-info"><small>YOUR PLAYER · #23</small><h3 class="hh-item-name">Current outfit</h3><p class="hh-item-detail">Select a basketball, jersey or trainers to try them on.</p><button class="hh-btn primary hh-buy" data-hh="buy" disabled>SELECT AN ITEM</button></div></div>
- <div class="hh-shop"></div>
+ <div class="hh-shop-tabs" aria-label="Equipment categories"><button class="hh-btn selected" data-shop="shoes">TRAINERS</button><button class="hh-btn" data-shop="kit">JERSEYS</button><button class="hh-btn" data-shop="ball">BALLS</button></div><p class="hh-shop-progress"></p><div class="hh-shop"></div>
  <p class="hh-note">Hold Shoot or touch and swipe up on the court. Release when the meter enters the green. Hold the directional controls to dribble; DRIVE accelerates toward the hoop. Layups and dunks unlock near the basket. Move to guard the rival, then time your block. Earn coins and unlock eight career rivals.</p>
 </div>
 <div class="hh-match" hidden>
  <div class="hh-matchhead"><button class="hh-btn ghost" data-hh="menu">‹ LOCKER ROOM</button><span class="hh-courtname"></span><button class="hh-btn ghost" data-hh="sound" aria-label="Toggle sound">SOUND ON</button></div>
  <div class="hh-board"><div><small>YOU</small><b class="hh-player-score">0</b></div><div><small class="hh-round">1 / 7</small><span class="hh-phase">YOUR BALL</span></div><div><small class="hh-opponent">RIVAL</small><b class="hh-rival-score">0</b></div></div>
  <div class="hh-play">
-  <div class="hh-stage"><canvas class="hh-gl" aria-label="3D basketball court, swipe upward to shoot"></canvas><canvas class="hh-fallback" hidden aria-label="Basketball court fallback"></canvas><div class="hh-stage-badge"><i></i><span>LIVE COURT</span></div><div class="hh-verdict" aria-live="polite"></div><div class="hh-hint">HOLD / SWIPE UP</div></div>
+  <div class="hh-stage"><canvas class="hh-gl" aria-label="3D basketball court, swipe upward to shoot"></canvas><canvas class="hh-fallback" hidden aria-label="Basketball court fallback"></canvas><div class="hh-stage-badge"><i></i><span>LIVE COURT</span></div><button class="hh-btn hh-court-retry" data-hh="retry-court" hidden>RETRY 3D</button><div class="hh-verdict" aria-live="polite"></div><div class="hh-hint">HOLD / SWIPE UP</div></div>
   <div class="hh-controls"><div class="hh-instruction" role="status" aria-live="polite">Release in the green.</div>
    <div class="hh-meter"><div><small class="hh-meter-label">SHOT TIMING</small><strong class="hh-coverage">OPEN</strong></div><div class="hh-track"><i class="hh-green"></i><i class="hh-needle"></i></div><small class="hh-meter-help">Hold to charge · release in green</small></div>
    <div class="hh-position" aria-label="Move player"><button class="hh-btn" data-move="left" aria-label="Dribble left">←</button><button class="hh-btn" data-move="up" aria-label="Move toward hoop">↑</button><button class="hh-btn" data-move="down" aria-label="Move back">↓</button><button class="hh-btn" data-move="right" aria-label="Dribble right">→</button><button class="hh-btn hh-drive" data-move="drive" aria-label="Drive toward hoop">DRIVE</button></div>
@@ -31,14 +31,15 @@ panel.innerHTML=`<div class="hh-shell">
  <div class="hh-result" hidden><div class="hh-modal"><span class="hh-tag">FINAL SCORE</span><h2></h2><div class="hh-result-score"></div><p></p><button class="hh-btn primary" data-hh="again">PLAY AGAIN</button><button class="hh-btn ghost" data-hh="menu">LOCKER ROOM</button></div></div>
 </div></div>`;
 document.body.append(panel);
-const $=s=>panel.querySelector(s),canvas=$('.hh-gl'),fallback=$('.hh-fallback'),stage=$('.hh-stage');
+const $=s=>panel.querySelector(s),fallback=$('.hh-fallback'),stage=$('.hh-stage');
+let canvas=$('.hh-gl'),lockerCanvas=$('.hh-locker-canvas');
 const card=document.createElement('button');card.id='hoops-card';card.className='card play hh-home-card';card.innerHTML=`<div class="hh-card-art"><img src="${asset('hoops-cover.webp')}" alt="Street basketball under floodlights" loading="lazy" decoding="async"></div><small>13 / BASKETBALL</small><h2>JD STREET HOOPS</h2><p>3D COURTS · SHOOTOUT CAREER</p><strong>PLAY NOW ›</strong>`;
 document.getElementById('hoops-slot')?.replaceWith(card);
 let save=M.normaliseSave(),run=null,renderer=null,Renderer=null,observer=null,raf=0,epoch=0,phase='menu',spotIndex=1,spot=M.DUEL_SPOTS[1],defender=null,defenderDest=null,movedAt=0,hold=null,defendAt=0,blocked=false,flight=null,flightAt=0,playerMade=false,playerSpot=null,rivalSpot=null,phaseAt=0,muted=false,ballPos={x:0,y:2.05,z:6.6};
 let lastTime=0,lastRender=0,lastHUD=0,renderKey='',steadyFrames=0,wasHidden=false,audioCtx=null;
 let possession=null,defenceState=null,bracket=null,gather=null,actorPos=null,stepCycle=0,blockAttempted=false,blockJumpAt=0;
 const moves=new Map(),keyMoves=new Set();
-let locker=null,Locker=null,lockerAngle=.35,lockerDrag=null,lockerToken=0,selectedItem=null,lockerObserver=null;
+let locker=null,Locker=null,lockerAngle=.35,lockerDrag=null,lockerToken=0,selectedItem=null,lockerObserver=null,lockerBusy=false,lockerFailed=false,shopType='shoes',courtBusy=false;
 const moveVectors={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1],drive:[0,-1]};
 function movement(){
  const all=[...moves.values(),...keyMoves],v=all.reduce((a,m)=>{const b=moveVectors[m]||[0,0];return [a[0]+b[0],a[1]+b[1]]},[0,0]);
@@ -63,51 +64,87 @@ function setMenu(){phase='menu';run=null;bracket=null;selectedItem=null;$('.hh-m
 function renderMenu(){
  $('.hh-wallet').textContent='◉ '+save.coins;$('.hh-cup-info').textContent=save.titles?save.titles+' cups won · three-round knockout':'Win three matches to lift the cup';$('.hh-wins').textContent=save.wins;$('.hh-best').textContent=save.best+' / 20';$('.hh-pct').textContent=save.shots?Math.round(save.baskets/save.shots*100)+'%':'—';
  $('.hh-courts').innerHTML=M.COURTS.map((c,i)=>`<button class="hh-court" data-court="${i}" ${i>save.unlocked?'disabled':''} style="--hh-accent:${c.accent}"><span class="hh-rank">0${i+1}</span><span><small>${c.subtitle}</small><b>${c.name}</b><span>${c.rival}</span></span><strong>${i>save.unlocked?'LOCKED':'PLAY ›'}</strong></button>`).join('');
- $('.hh-shop').innerHTML=M.COSMETICS.map(i=>`<button class="hh-item" data-item="${i.id}"><span class="hh-icon ${i.type}" style="--item:${i.colour}">${i.type==='kit'?'<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M16 5 25 9a5 5 0 0 0 10 0L44 5 56 18 47 27 42 22v33H18V22l-5 5L4 18Z" fill="currentColor" stroke="#fff5" stroke-width="2"/><text x="30" y="40" text-anchor="middle" fill="#fff" font-size="15" font-weight="900">23</text></svg>':i.type==='shoes'?'<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M9 16h17v11l12 10 15 3q5 2 4 10H4V37Z" fill="currentColor" stroke="#fff8" stroke-width="2"/><path d="M5 50h52M25 28l11-4M30 33l11-4" stroke="#fff" stroke-width="3"/></svg>':''}</span><b>${i.name}</b><small>${save.equipped[i.type]===i.id?'EQUIPPED ✓':save.owned.includes(i.id)?'TRY ON':'◉ '+i.cost}</small></button>`).join('');updatePreview();
+ for(const tab of panel.querySelectorAll('[data-shop]')){const active=tab.dataset.shop===shopType;tab.classList.toggle('selected',active);tab.setAttribute('aria-pressed',String(active))}
+ const group=M.COSMETICS.filter(i=>i.type===shopType);$('.hh-shop-progress').textContent=group.filter(i=>save.owned.includes(i.id)).length+' / '+group.length+' owned · Unlock more through your career and challenges';
+ $('.hh-shop').innerHTML=group.map(i=>`<button class="hh-item${M.equipmentUnlocked(save,i)?'':' hh-locked'}" data-item="${i.id}"><span class="hh-icon ${i.type}" style="--item:${i.colour}">${i.type==='kit'?'<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M16 5 25 9a5 5 0 0 0 10 0L44 5 56 18 47 27 42 22v33H18V22l-5 5L4 18Z" fill="currentColor" stroke="#fff5" stroke-width="2"/><text x="30" y="40" text-anchor="middle" fill="#fff" font-size="15" font-weight="900">23</text></svg>':i.type==='shoes'?'<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M9 16h17v11l12 10 15 3q5 2 4 10H4V37Z" fill="currentColor" stroke="#fff8" stroke-width="2"/><path d="M5 50h52M25 28l11-4M30 33l11-4" stroke="#fff" stroke-width="3"/></svg>':''}</span><b>${i.name}</b><small>${save.equipped[i.type]===i.id?'EQUIPPED ✓':save.owned.includes(i.id)?'TRY ON':!M.equipmentUnlocked(save,i)?'🔒 '+M.equipmentRequirement(i):'◉ '+i.cost}</small></button>`).join('');updatePreview();
 }
 function selectedColours(){const item=M.COSMETICS.find(i=>i.id===selectedItem);return ['ball','kit','shoes'].map(type=>item?.type===type?item.colour:colour(type))}
 function updatePreview(){
  const item=M.COSMETICS.find(i=>i.id===selectedItem),[ball,kit,shoes]=selectedColours();
  $('.hh-item-name').textContent=item?.name||'Current outfit';
- $('.hh-item-detail').textContent=item?item.type==='shoes'?'High-top trainers · visible in game':item.type==='kit'?'Your #23 jersey · front and back':'Textured official game ball':'Select a basketball, jersey or trainers to try them on.';
- const buy=$('.hh-buy');buy.disabled=!item||save.equipped[item.type]===item.id||(!save.owned.includes(item.id)&&save.coins<item.cost);
- buy.textContent=!item?'SELECT AN ITEM':save.equipped[item.type]===item.id?'EQUIPPED ✓':save.owned.includes(item.id)?'EQUIP':save.coins>=item.cost?'BUY & EQUIP · ◉ '+item.cost:'NOT ENOUGH COINS';
+ $('.hh-item-detail').textContent=item&&!M.equipmentUnlocked(save,item)?M.equipmentRequirement(item)+' · Preview only':item?item.type==='shoes'?'High-top trainers · visible in game':item.type==='kit'?'Your #23 jersey · front and back':'Textured official game ball':'Select a basketball, jersey or trainers to try them on.';
+ const buy=$('.hh-buy');buy.disabled=!item||!M.equipmentUnlocked(save,item)||save.equipped[item.type]===item.id||(!save.owned.includes(item.id)&&save.coins<item.cost);
+ buy.textContent=!item?'SELECT AN ITEM':save.equipped[item.type]===item.id?'EQUIPPED ✓':save.owned.includes(item.id)?'EQUIP':!M.equipmentUnlocked(save,item)?'LOCKED · '+M.equipmentRequirement(item):save.coins>=item.cost?'BUY & EQUIP · ◉ '+item.cost:'NOT ENOUGH COINS';
  for(const b of panel.querySelectorAll('[data-item]'))b.classList.toggle('selected',b.dataset.item===selectedItem);
  const rear=Math.cos(lockerAngle)<0;
  $('.hh-locker-fallback').innerHTML=`<svg viewBox="0 0 160 225" aria-label="Full body outfit preview"><defs><linearGradient id="hh-kit-shade"><stop stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient></defs><ellipse cx="80" cy="211" rx="42" ry="6" fill="#07121b"/><path d="M59 122 80 122 77 167 71 189 57 189 57 164M81 122H101L103 164 103 189 89 189 84 167" fill="#aa7757"/><path d="M57 112H103L105 153H84L80 143 76 153H55Z" fill="#172635"/><path d="M53 57 38 69 32 112 44 118 53 84 62 83V114H98V83L107 85 116 117 128 111 121 68 107 57 95 53 65 53Z" fill="#aa7757"/><path d="M54 58 67 51 74 58 86 58 93 51 106 58 101 83 103 119H57L59 83Z" fill="${kit}" stroke="#ffffff33"/><path d="M54 58 67 51 74 58 86 58 93 51 106 58 101 83 103 119H57L59 83Z" fill="url(#hh-kit-shade)"/><text x="80" y="98" text-anchor="middle" font-size="20" font-weight="900" fill="white">23</text><circle cx="80" cy="35" r="21" fill="#aa7757"/><path d="M59 34a21 21 0 0 1 42 0V24q-22-15-42 1Z" fill="#282018"/>${rear?'':'<path d="M71 36h4m10 0h4m-13 10h8" stroke="#30251e" stroke-width="2" stroke-linecap="round"/>'}<path d="M56 183h16l2 14 10 3v8H47v-8l8-7M89 183h16l2 14 9 3v8H80v-8l8-7" fill="${shoes}" stroke="#fff7" stroke-width="1.3"/><path d="M48 209h36M81 209h35M59 192h13m-12 4h13m18-4h12m-11 4h12" stroke="#edf3f5" stroke-width="2"/><circle cx="128" cy="127" r="14" fill="${ball}" stroke="#272930" stroke-width="2"/><path d="M115 127h26M128 113q-11 14 0 28m0-28q11 14 0 28" fill="none" stroke="#282b2f" stroke-width="1.5"/></svg>`;
- if(locker)locker.draw(lockerAngle,ball,kit,shoes)
+ if(locker){try{locker.draw(lockerAngle,ball,kit,shoes)}catch{showLockerFallback()}}
 }
-async function openLocker(){
- if(locker){updatePreview();return}const token=++lockerToken;
- $('.hh-preview-open').textContent='LOADING…';$('.hh-preview-open').disabled=true;
+// Disposed WebGL canvases are never reused. A lost context may remain
+// permanently lost on mobile; replace the node and bind its events anew.
+function replaceCanvas(old,binder){const fresh=old.cloneNode(false);old.replaceWith(fresh);binder(fresh);return fresh}
+function releaseLocker(){
+ lockerObserver?.disconnect();lockerObserver=null;
+ const old=locker;locker=null;lockerDrag=null;
+ if(old){try{old.dispose()}catch{}}
+}
+function showLockerFallback(){
+ ++lockerToken;lockerBusy=false;lockerFailed=true;releaseLocker();
+ lockerCanvas.hidden=true;$('.hh-locker-fallback').hidden=false;$('.hh-rotate').hidden=false;
+ $('.hh-preview-label').textContent='FULL-BODY PREVIEW · COMPATIBILITY MODE';
+ const button=$('.hh-preview-open');button.hidden=false;button.disabled=false;button.textContent='RETRY 3D PREVIEW';
+}
+async function openLocker(explicit=false){
+ if(locker){updatePreview();return}
+ if(lockerBusy||(!explicit&&lockerFailed))return;
+ const token=++lockerToken;lockerBusy=true;
+ const button=$('.hh-preview-open');button.hidden=false;button.textContent='LOADING…';button.disabled=true;
  try{
   Locker??=(await import(asset('hoops-renderer.mjs'))).LockerRenderer;
   if(token!==lockerToken||phase!=='menu'||panel.classList.contains('hide'))return;
-  const canvas=$('.hh-locker-canvas');canvas.hidden=false;$('.hh-locker-fallback').hidden=true;
-  locker=new Locker(canvas);$('.hh-rotate').hidden=false;$('.hh-preview-open').hidden=true;
-  lockerObserver=new ResizeObserver(()=>updatePreview());lockerObserver.observe(canvas);updatePreview()
- }catch(e){
-  lockerObserver?.disconnect();lockerObserver=null;locker?.dispose();locker=null;
-  $('.hh-locker-canvas').hidden=true;$('.hh-locker-fallback').hidden=false;$('.hh-rotate').hidden=false;
-  $('.hh-preview-label').textContent='FULL-BODY PREVIEW · COMPATIBILITY MODE';$('.hh-preview-open').hidden=true;updatePreview()
- }finally{$('.hh-preview-open').disabled=false;$('.hh-preview-open').textContent='OPEN 3D PREVIEW'}
+  lockerCanvas=replaceCanvas(lockerCanvas,bindLockerCanvas);lockerCanvas.hidden=false;
+  locker=new Locker(lockerCanvas);lockerFailed=false;$('.hh-rotate').hidden=false;button.hidden=true;
+  $('.hh-locker-fallback').hidden=true;$('.hh-preview-label').textContent='FULL-BODY EQUIPMENT PREVIEW';
+  lockerObserver=new ResizeObserver(()=>{if(token===lockerToken&&locker)updatePreview()});lockerObserver.observe(lockerCanvas);updatePreview();
+ }catch(e){if(token===lockerToken)showLockerFallback()}
+ finally{if(token===lockerToken){lockerBusy=false;button.disabled=false;button.textContent='OPEN 3D PREVIEW'}}
 }
-function closeLocker(){++lockerToken;lockerObserver?.disconnect();lockerObserver=null;locker?.dispose();locker=null;lockerDrag=null;$('.hh-locker-canvas').hidden=true;$('.hh-locker-fallback').hidden=false;$('.hh-preview-open').hidden=false;$('.hh-rotate').hidden=true;$('.hh-preview-label').textContent='FULL-BODY EQUIPMENT PREVIEW'}
-function stop(){++epoch;cancelAnimationFrame(raf);raf=0;hold=null;flight=null;gather=null;clearMoves();closeLocker();observer?.disconnect();observer=null;if(renderer){renderer.dispose();renderer=null}}
+function closeLocker(){
+ ++lockerToken;lockerBusy=false;lockerFailed=false;releaseLocker();lockerCanvas.hidden=true;
+ $('.hh-locker-fallback').hidden=false;$('.hh-preview-open').hidden=false;$('.hh-preview-open').disabled=false;$('.hh-preview-open').textContent='OPEN 3D PREVIEW';$('.hh-rotate').hidden=true;$('.hh-preview-label').textContent='FULL-BODY EQUIPMENT PREVIEW';
+}
+function releaseCourt(){const old=renderer;renderer=null;if(old){try{old.dispose()}catch{}}}
+function stop(){++epoch;courtBusy=false;cancelAnimationFrame(raf);raf=0;hold=null;flight=null;gather=null;clearMoves();closeLocker();observer?.disconnect();observer=null;releaseCourt()}
 function open(){stop();document.querySelectorAll('.screen').forEach(n=>n.classList.add('hide'));panel.classList.remove('hide');setMenu();window.scrollTo(0,0)}
 card.onclick=open;
 function leave(){stop();phase='menu';run=null;panel.classList.add('hide');document.getElementById('home')?.classList.remove('hide')}
 function menu(){stop();setMenu();window.scrollTo(0,0)}
 const isPlaying=()=>!panel.classList.contains('hide')&&run&&phase!=='menu';
-function fallbackMode(){if(renderer){renderer.dispose();renderer=null}canvas.hidden=true;fallback.hidden=false;renderKey='';steadyFrames=0;$('.hh-stage-badge span').textContent='COURT · COMPATIBILITY MODE'}
+function fallbackMode(){
+ releaseCourt();canvas.hidden=true;fallback.hidden=false;renderKey='';steadyFrames=0;
+ $('.hh-stage-badge span').textContent='COURT · COMPATIBILITY MODE';const retry=$('.hh-court-retry');retry.hidden=false;retry.disabled=false;retry.textContent='RETRY 3D';
+}
+async function openCourt(token){
+ if(courtBusy||renderer||token!==epoch)return;courtBusy=true;const retry=$('.hh-court-retry');retry.disabled=true;retry.textContent='LOADING…';
+ try{
+  Renderer??=(await import(asset('hoops-renderer.mjs'))).HoopsRenderer;
+  if(token!==epoch||!isPlaying())return;
+  canvas=replaceCanvas(canvas,bindShotTarget);const target=canvas;target.hidden=false;
+  renderer=new Renderer(target,()=>{if(token===epoch&&target===canvas&&renderer&&isPlaying())fallbackMode()},M.COURTS[run.court].venue);
+  renderer.setCosmetics(colour('ball'),colour('kit'),colour('shoes'));renderer.resize();
+  fallback.hidden=true;retry.hidden=true;$('.hh-stage-badge span').textContent='LIVE COURT';renderKey='';steadyFrames=0;
+ }catch(e){if(token===epoch)fallbackMode()}
+ finally{if(token===epoch){courtBusy=false;retry.disabled=false;retry.textContent='RETRY 3D'}}
+}
+
 async function start(mode,court,continueCup=false){
  stop();const token=epoch;
  if(mode==='tournament'){bracket=continueCup&&bracket&&!bracket.finished?bracket:M.newTournament(save.unlocked);court=bracket.opponents[bracket.stage];run=M.newRun('duel',court,true)}
  else{bracket=null;run=M.newRun(mode,court)}
- phase='loading';save=readSave();$('.hh-menu').hidden=true;$('.hh-match').hidden=false;$('.hh-result').hidden=true;canvas.hidden=false;fallback.hidden=true;$('.hh-stage-badge span').textContent='LIVE COURT';$('.hh-instruction').textContent='Loading court…';$('.hh-shoot').disabled=true;$('.hh-defend').hidden=true;$('.hh-shoot').hidden=false;soundLabel();$('.hh-wallet').textContent='◉ '+save.coins;
- try{Renderer??=(await import(asset('hoops-renderer.mjs'))).HoopsRenderer;if(token!==epoch)return;renderer=new Renderer(canvas,()=>{if(isPlaying())fallbackMode()},M.COURTS[run.court].venue);renderer.setCosmetics(colour('ball'),colour('kit'),colour('shoes'));renderer.resize()}catch(e){if(token!==epoch)return;fallbackMode()}
- if(token!==epoch)return;observer=new ResizeObserver(()=>{renderer?.resize();renderKey='';steadyFrames=0});observer.observe(stage);
- ready(performance.now());lastTime=performance.now();lastRender=0;lastHUD=0;renderKey='';steadyFrames=0;raf=requestAnimationFrame(loop);
+ phase='loading';save=readSave();$('.hh-menu').hidden=true;$('.hh-match').hidden=false;$('.hh-result').hidden=true;canvas.hidden=true;fallback.hidden=false;$('.hh-court-retry').hidden=true;$('.hh-stage-badge span').textContent='LOADING COURT';$('.hh-instruction').textContent='Loading court…';$('.hh-shoot').disabled=true;$('.hh-defend').hidden=true;$('.hh-shoot').hidden=false;soundLabel();$('.hh-wallet').textContent='◉ '+save.coins;
+ await openCourt(token);
+ if(token!==epoch)return;observer=new ResizeObserver(()=>{try{renderer?.resize()}catch{fallbackMode()}renderKey='';steadyFrames=0});observer.observe(stage);
+ ready(performance.now());lastTime=performance.now();wasHidden=false;lastRender=0;lastHUD=0;renderKey='';steadyFrames=0;raf=requestAnimationFrame(loop);
 }
 function ready(t){
  phase='ready';phaseAt=t;hold=null;flight=null;gather=null;clearMoves();
@@ -126,16 +163,17 @@ function hud(t){
  $('.hh-round').textContent=duel?run.round>=limit?'OVERTIME':`${Math.min(limit,run.round+1)} / ${limit}`:`${Math.min(15,run.round+1)} / 15`;
  $('.hh-phase').textContent=defence?'DEFEND':phase==='rivalFlight'?'RIVAL SHOT':phase==='result'?'FINAL':duel?'YOUR BALL':'3-POINT';
  const c=hold?.contest??contest(),target=M.shotTarget(hold?.spot??spot,c);
- const needle=defence?M.clamp((t-defendAt)/2450,0,1):hold?M.meter(t-hold.start):0;
- $('.hh-green').style.left=(defence?76:(target.centre-target.half)*100)+'%';$('.hh-green').style.width=(defence?16:target.half*200)+'%';$('.hh-needle').style.left=needle*100+'%';
- $('.hh-meter-label').textContent=defence?'BLOCK TIMING':'SHOT TIMING';$('.hh-meter-help').textContent=defence?'Get close · jump in green':'Hold to charge · release in green';
- $('.hh-coverage').textContent=defence?(blocked?'BLOCKED / CONTESTED':blockAttempted?'JUMP USED':'GUARD THE RIVAL'):duel?(c<.2?'OPEN':c<.6?'LIGHT PRESSURE':'CONTESTED'):'SHOOTOUT';
+ const window=defence?M.blockWindow(defenceState):null,position=defence?M.blockPosition(defenceState):null;
+ const needle=defence?M.clamp(defenceState.elapsed/M.DEFENCE_SECONDS,0,1):hold?M.meter(t-hold.start):0;
+ $('.hh-green').style.left=(defence?window.start*100:(target.centre-target.half)*100)+'%';$('.hh-green').style.width=(defence?(window.end-window.start)*100:target.half*200)+'%';$('.hh-green').classList.toggle('unreachable',defence&&!position.inRange);$('.hh-needle').style.left=needle*100+'%';
+ $('.hh-meter-label').textContent=defence?'BLOCK TIMING':'SHOT TIMING';$('.hh-meter-help').textContent=defence?'Stay between rival and hoop · jump in green':'Hold to charge · release in green';
+ $('.hh-coverage').textContent=defence?(blocked?'BLOCKED':blockAttempted?'JUMP USED':position.inRange?'IN RANGE':position.front<.18?'GET IN FRONT':'CLOSE GAP '+position.distance.toFixed(1)+'m'):duel?(c<.2?'OPEN':c<.6?'LIGHT PRESSURE':'CONTESTED'):'SHOOTOUT';
  $('.hh-position').hidden=!duel;for(const b of panel.querySelectorAll('[data-move]'))b.disabled=!(phase==='ready'||defence)||(defence&&b.dataset.move==='drive');
  const type=M.shotType(hold?.spot??spot);
  $('.hh-shoot').hidden=defence;$('.hh-shoot').disabled=!attack;
  $('.hh-shoot').firstChild.nodeValue=phase==='charge'?'RELEASE IN GREEN ':type==='dunk'?'HOLD TO DUNK ':type==='layup'?'HOLD FOR LAYUP ':'HOLD TO SHOOT ';
- $('.hh-defend').hidden=!defence;$('.hh-defend').disabled=blockAttempted;
- $('.hh-pointvalue').textContent=duel?(defence?'CLOSE THE GAP':type==='dunk'?'DUNK · 2 PTS':type==='layup'?'LAYUP · 2 PTS':M.pointsFor(spot)+' POINT SHOT'):run.round%3===2?'MONEY BALL · 2 POINTS':'1 POINT SHOT';
+ $('.hh-defend').hidden=!defence;$('.hh-defend').disabled=blockAttempted;$('.hh-defend').classList.toggle('in-range',defence&&position.inRange&&!blockAttempted);
+ $('.hh-pointvalue').textContent=duel?(defence?(position.inRange?'STAY GOAL-SIDE':'FOLLOW THE RIVAL'):type==='dunk'?'DUNK · 2 PTS':type==='layup'?'LAYUP · 2 PTS':M.pointsFor(spot)+' POINT SHOT'):run.round%3===2?'MONEY BALL · 2 POINTS':'1 POINT SHOT';
  $('.hh-clock').hidden=!duel||!attack;$('.hh-clock').textContent=possession?Math.ceil(possession.time)+'s SHOT CLOCK':'';$('.hh-clock').classList.toggle('urgent',(possession?.time??12)<=3);
  $('.hh-hint').hidden=!attack;
 }
@@ -157,10 +195,10 @@ function launch(shot,rival,t){
 }
 function defence(t){
  phase='defend';defendAt=t;blocked=false;blockAttempted=false;blockJumpAt=0;flight=null;gather=null;clearMoves();
- rivalSpot=M.DUEL_SPOTS[(run.round+run.court)%3];defenceState=M.newDefence(rivalSpot,run.court);
+ rivalSpot=M.DUEL_SPOTS[(run.round+run.court)%3];defenceState=M.newDefence(rivalSpot,run.court,run.round);
  spot={...rivalSpot};actorPos={...defenceState.guard};possession=null;ballPos={x:spot.x,y:1.15,z:spot.z};$('.hh-verdict').textContent='';$('.hh-instruction').textContent='Move into blocking range, then jump in green.';hud(t)
 }
-function block(t){if(phase!=='defend'||blockAttempted)return;blockAttempted=true;blockJumpAt=t;const f=(t-defendAt)/2450;blocked=M.timedContest(defenceState,f);$('.hh-verdict').textContent=blocked?'GREAT BLOCK':f>=.76&&f<=.92?'TOO FAR':'MISSED TIMING';$('.hh-verdict').className='hh-verdict '+(blocked?'good':'');hud(t)}
+function block(t){if(phase!=='defend'||blockAttempted)return;blockAttempted=true;blockJumpAt=t;const f=defenceState.elapsed/M.DEFENCE_SECONDS,w=M.blockWindow(defenceState),p=M.blockPosition(defenceState);blocked=M.timedContest(defenceState,f);$('.hh-verdict').textContent=blocked?'GREAT BLOCK':f<w.start||f>w.end?'MISSED TIMING':p.front<.18?'BEHIND RIVAL':'TOO FAR';$('.hh-verdict').className='hh-verdict '+(blocked?'good':'');hud(t)}
 function completeRound(t,opponentMade=false){
  run=M.roundScore(run,playerMade,playerSpot,opponentMade,rivalSpot??playerSpot);
  if(run.finished){finish();return}ready(t)
@@ -196,10 +234,10 @@ function loop(t){
   if(f>=1){const shot=gather.shot;gather=null;launch(shot,false,t)}
  }
  if(phase==='defend'){
-  defenceState=M.advanceDefence(defenceState,movement(),dt);spot={...defenceState.rival};rivalSpot={...spot};actorPos={...defenceState.guard};defender={...actorPos};stepCycle+=dt*3;dribbling=true;
+  defenceState=M.advanceDefence(defenceState,blockAttempted?{}:movement(),dt);spot={...defenceState.rival};rivalSpot={...spot};actorPos={...defenceState.guard};defender={...actorPos};stepCycle+=dt*3;dribbling=true;
   ballPos={x:spot.x+.24,y:.27+.78*Math.abs(Math.sin(stepCycle*5)),z:spot.z-.15};
   if(blockAttempted)jump=Math.max(0,Math.sin(Math.min(1,(t-blockJumpAt)/450)*Math.PI))*.52;
-  if(t-defendAt>=2450){const shot=M.rivalRelease(run.court,rivalSpot,Math.random,blocked);launch(shot,true,t)}
+  if(defenceState.elapsed>=M.DEFENCE_SECONDS){const shot=M.rivalRelease(run.court,rivalSpot,Math.random,blocked,M.blockPosition(defenceState).inRange?1:0);launch(shot,true,t)}
  }
  let elapsed=0,netPulse=0;
  if(flight&&['flight','rivalFlight'].includes(phase)){
@@ -214,12 +252,12 @@ function loop(t){
  }
  if(phase==='after'&&t-phaseAt>480){if(run.mode==='duel')defence(t);else completeRound(t)}
  if(phase==='rivalAfter'&&t-phaseAt>480)completeRound(t,flight.rivalMade);
- const pose=phase==='charge'?Math.min(1,M.meter(t-hold.start)/.75):phase==='defend'?M.clamp((t-defendAt)/2450,0,1):phase==='flight'||phase==='rivalFlight'?1:0;
+ const pose=phase==='charge'?Math.min(1,M.meter(t-hold.start)/.75):phase==='defend'?M.clamp(defenceState.elapsed/M.DEFENCE_SECONDS,0,1):phase==='flight'||phase==='rivalFlight'?1:0;
  const state={spot,ball:ballPos,flight:elapsed,pose:phase==='gather'?1:pose,defender:run.mode==='duel'?defender:null,opponentShot:['defend','rivalFlight','rivalAfter'].includes(phase),netPulse,step:stepCycle,dribble:dribbling,jump,guardJump:phase==='defend'?jump:0,playerAt:actorPos,guard:defenceState?.guard};
  if(t-lastRender>=33){
   const key=[phase,renderer?.backdropReady||false,spot.x,spot.z,ballPos.x,ballPos.y,ballPos.z,pose,defender?.x||0,defender?.z||0,actorPos?.x||0,actorPos?.z||0,stepCycle,jump,elapsed,netPulse].map(v=>typeof v==='number'?v.toFixed(2):v).join('|');
   if(key!==renderKey){renderKey=key;steadyFrames=0}
-  if(steadyFrames<12){if(renderer)renderer.draw(state);else drawFallback(state);steadyFrames++}
+  if(steadyFrames<12){if(renderer){try{renderer.draw(state)}catch{fallbackMode();drawFallback(state)}}else drawFallback(state);steadyFrames++}
   lastRender=t;
  }
  if((phase==='charge'||phase==='defend'||phase==='ready')&&t-lastHUD>=(phase==='ready'?120:30)){hud(t);lastHUD=t;}
@@ -238,28 +276,32 @@ function drawFallback(state){
  if(state.opponentShot){drawPerson(state.spot,'#214d70','#e3e8ea');drawPerson(state.playerAt,colour('kit'),colour('shoes'))}else{drawPerson(state.defender,'#214d70','#e3e8ea');drawPerson(state.playerAt||state.spot,colour('kit'),colour('shoes'))}
  const p=pr(state.ball.x,state.ball.y,state.ball.z),r=Math.max(6,w*.021+state.ball.z*w*.002);const ball=c.createRadialGradient(p.x-r*.3,p.y-r*.3,0,p.x,p.y,r);ball.addColorStop(0,'#ffca82');ball.addColorStop(.5,colour('ball'));ball.addColorStop(1,'#3e2416');c.fillStyle=ball;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fill();c.strokeStyle='#38281e';c.lineWidth=1.4;c.beginPath();c.ellipse(p.x,p.y,r*.48,r,0,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(p.x-r,p.y);c.lineTo(p.x+r,p.y);c.stroke()
 }
-for(const target of [canvas,fallback,$('.hh-shoot')]){
+function bindShotTarget(target){
  target.addEventListener('pointerdown',e=>{if(e.button!==0||phase!=='ready')return;e.preventDefault();target.setPointerCapture(e.pointerId);beginHold(e)});
  target.addEventListener('pointerup',e=>{if(phase==='charge'){e.preventDefault();release(e)}});
  target.addEventListener('pointercancel',cancelHold);target.addEventListener('lostpointercapture',cancelHold);
 }
+for(const target of [canvas,fallback,$('.hh-shoot')])bindShotTarget(target);
 for(const b of panel.querySelectorAll('[data-move]')){
  const end=e=>{moves.delete(e.pointerId);b.classList.remove('held')};
  b.addEventListener('pointerdown',e=>{if(b.disabled||e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);moves.set(e.pointerId,b.dataset.move);b.classList.add('held')});
  b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);b.addEventListener('lostpointercapture',end)
 }
-const lockerCanvas=$('.hh-locker-canvas');
-lockerCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lockerObserver?.disconnect();lockerObserver=null;locker?.dispose();locker=null;lockerCanvas.hidden=true;$('.hh-locker-fallback').hidden=false;$('.hh-preview-label').textContent='FULL-BODY PREVIEW · COMPATIBILITY MODE';updatePreview()});
-lockerCanvas.addEventListener('pointerdown',e=>{lockerDrag={x:e.clientX,angle:lockerAngle};lockerCanvas.setPointerCapture(e.pointerId)});
-lockerCanvas.addEventListener('pointermove',e=>{if(lockerDrag){lockerAngle=lockerDrag.angle+(e.clientX-lockerDrag.x)*.018;updatePreview()}});
-for(const type of ['pointerup','pointercancel','lostpointercapture'])lockerCanvas.addEventListener(type,()=>{lockerDrag=null});
+function bindLockerCanvas(target){
+ target.addEventListener('webglcontextlost',e=>{e.preventDefault();if(target===lockerCanvas&&locker)showLockerFallback()});
+ target.addEventListener('pointerdown',e=>{if(target!==lockerCanvas||!locker)return;lockerDrag={x:e.clientX,angle:lockerAngle};target.setPointerCapture(e.pointerId)});
+ target.addEventListener('pointermove',e=>{if(target===lockerCanvas&&lockerDrag){lockerAngle=lockerDrag.angle+(e.clientX-lockerDrag.x)*.018;updatePreview()}});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])target.addEventListener(type,()=>{if(target===lockerCanvas)lockerDrag=null});
+}
+bindLockerCanvas(lockerCanvas);
 panel.addEventListener('click',e=>{
+ const category=e.target.closest('[data-shop]');if(category){shopType=category.dataset.shop;selectedItem=null;renderMenu();return}
  const court=e.target.closest('[data-court]');if(court&&!court.disabled){unlockAudio();start('duel',Number(court.dataset.court));return}
  const item=e.target.closest('[data-item]');if(item){selectedItem=item.dataset.item;updatePreview();openLocker();const box=$('.hh-locker').getBoundingClientRect();if(box.top<0||box.bottom>innerHeight)$('.hh-locker').scrollIntoView({block:'center',behavior:'smooth'});return}
  const id=e.target.closest('[data-hh]')?.dataset.hh;
  if(id==='home')leave();else if(id==='menu')menu();else if(id==='contest'){unlockAudio();start('contest',save.unlocked)}else if(id==='tournament'){unlockAudio();start('tournament',save.unlocked)}
  else if(id==='again'&&run){if(bracket)start('tournament',save.unlocked,!bracket.finished);else start(run.mode,run.court)}
- else if(id==='preview')openLocker();else if(id==='rotate-left'||id==='rotate-right'){lockerAngle+=(id==='rotate-left'?-.55:.55);updatePreview()}
+ else if(id==='preview')openLocker(true);else if(id==='retry-court'&&isPlaying())openCourt(epoch);else if(id==='rotate-left'||id==='rotate-right'){lockerAngle+=(id==='rotate-left'?-.55:.55);updatePreview()}
  else if(id==='buy'&&selectedItem){const result=M.buyOrEquip(readSave(),selectedItem);save=result.save;if(result.ok)persist();renderMenu()}
  else if(id==='sound'){muted=!muted;try{localStorage.setItem('jd-sound-muted',String(muted));document.dispatchEvent(new CustomEvent('jd:sound-muted',{detail:muted}))}catch{}if(muted)audioCtx?.suspend();else unlockAudio();soundLabel()}
  else if(id==='defend')block(performance.now())
